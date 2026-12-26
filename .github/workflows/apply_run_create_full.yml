@@ -1,17 +1,19 @@
-name: Run create_full Script
+name: Run Create Full Script
 
-on: push: branches: - main
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
-workflow_dispatch:
+jobs:
+  run-script:
+    runs-on: ubuntu-latest
 
-jobs: run-script: runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-steps:
-  - name: Checkout main
-    uses: actions/checkout@v4
-    with:
-      ref: main
-
-  - name: Run create_full.sh
-    run: |
-      bash create_full.sh
+      - name: Run create_full.sh
+        run: |
+          bash create_full.sh
