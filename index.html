@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>منصة الذكاء الاصطناعي الهندسية والفقه المالكي</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+  <link href="ai-fiqh-platform/css/styles.css" rel="stylesheet">
+</head>
+<body>
+
+<!-- ═══════════════════ Header ═══════════════════ -->
+<header class="page-header">
+  <div class="container-fluid">
+    <div class="row align-items-center g-3">
+      <div class="col-lg-8">
+        <h1 class="h2 mb-1 fw-bold" id="site-title">منصة الذكاء الاصطناعي الهندسية والفقه المالكي</h1>
+        <p class="mb-0 opacity-75" id="site-subtitle">موسوعة تنفيذية من المعمارية إلى الإنتاج</p>
+      </div>
+      <div class="col-lg-4">
+        <div class="d-flex gap-3 justify-content-lg-end justify-content-start">
+          <div class="stat-pill">
+            <div class="stat-value" id="stat-phases">—</div>
+            <div class="stat-label">مرحلة</div>
+          </div>
+          <div class="stat-pill">
+            <div class="stat-value" id="stat-chapters">—</div>
+            <div class="stat-label">فصل</div>
+          </div>
+          <div class="stat-pill">
+            <div class="stat-value" id="stat-version">—</div>
+            <div class="stat-label">الإصدار</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════════════ Main Layout ═══════════════════ -->
+<div class="container-fluid">
+  <div class="row">
+
+    <!-- Sidebar -->
+    <aside class="col-lg-3 col-xl-2 sidebar">
+      <div class="sidebar-inner">
+        <div class="input-group input-group-sm mb-3">
+          <span class="input-group-text bg-white border-end-0"><i class="bi bi-search"></i></span>
+          <input type="text" class="form-control border-start-0" id="search-input" placeholder="ابحث في المنصة...">
+        </div>
+
+        <a href="#" class="phase-link home-link" onclick="App.showHome(); return false;">
+          <i class="bi bi-house-door-fill"></i>
+          <span>الصفحة الرئيسية</span>
+        </a>
+
+        <div class="sidebar-divider"></div>
+        <div class="sidebar-label">المراحل</div>
+        <div id="sidebar-phases"></div>
+
+        <div class="sidebar-divider"></div>
+        <div class="sidebar-label">التقدم</div>
+        <div class="progress-info">
+          <div class="progress mb-2" style="height:8px;">
+            <div class="progress-bar bg-success" id="progress-bar" style="width:0%"></div>
+          </div>
+          <div class="small text-muted" id="progress-text">0 / 0 مرحلة</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="col-lg-9 col-xl-10 main-area">
+      <div class="p-4">
+
+        <!-- Home / Overview -->
+        <div id="project-overview">
+          <div class="card stat-card mb-4">
+            <div class="card-body p-4">
+              <h4 class="mb-3"><i class="bi bi-bullseye text-primary"></i> الرؤية</h4>
+              <p id="project-vision" class="lead"></p>
+              <hr>
+              <h5 class="mb-3"><i class="bi bi-shield-check text-success"></i> المبدأ</h5>
+              <p id="project-principle"></p>
+              <hr>
+              <h5 class="mb-3"><i class="bi bi-flag text-danger"></i> الأهداف</h5>
+              <div class="row g-3" id="project-goals"></div>
+            </div>
+          </div>
+
+          <div class="card stat-card">
+            <div class="card-body p-4">
+              <h5 class="mb-3"><i class="bi bi-stars"></i> مستويات المهارة</h5>
+              <div class="row g-3" id="skill-levels"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Phase content -->
+        <div id="main-content"></div>
+
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ═══════════════════ Footer ═══════════════════ -->
+<footer class="footer text-center py-4">
+  <div class="container-fluid">
+    <p class="mb-0 text-muted small">
+      منصة الذكاء الاصطناعي الهندسية والفقه المالكي — الإصدار <span id="footer-version">2.0</span> — <span id="footer-date">2026</span>
+    </p>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="ai-fiqh-platform/js/data.js"></script>
+<script src="ai-fiqh-platform/js/app.js"></script>
+</body>
+</html>
