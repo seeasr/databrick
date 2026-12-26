@@ -3,7 +3,7 @@
    الإصدار 2.0 — جميع المراحل 0–13 مكتملة
    ============================================================ */
 
-const BOOK_DATA = {
+window.BOOK_DATA = {
   meta: {
     title: "منصة الذكاء الاصطناعي الهندسية والفقه المالكي",
     subtitle: "موسوعة تنفيذية من المعمارية إلى الإنتاج",
@@ -1594,7 +1594,7 @@ const BOOK_DATA = {
         { id: 6, type: "mcq", question: "ما وظيفة _persist_run؟", points: 2, options: ["حفظ ReasoningRun + ReasoningStep في قاعدة البيانات", "حذف", "قراءة", "لا شيء"], correctIndex: 0, explanation: "_persist_run يُنشئ ReasoningRun (issue_id, confidence, step_completion, citation_grounding) + ReasoningStep لكل خطوة." },
         { id: 7, type: "mcq", question: "ما وظيفة weakness_service.compute_weaknesses؟", points: 2, options: ["حساب متوسطات Rubrics للطالب + اقتراح وحدات للأبعاد الضعيفة (avg < 2.0)", "توليد Rubrics", "حذف", "لا شيء"], correctIndex: 0, explanation: "compute_weaknesses يجمع RubricAssessments للطالب، يحسب متوسطات الأبعاد، يقترح وحدات عبر _UNIT_MAP إذا avg < 2.0." },
         { id: 8, type: "mcq", question: "لماذا MIN_ATTEMPTS = 3؟", points: 3, options: ["لأن متوسط محاولة واحدة ضجيج — 3 حد أدنى إحصائي معقول", "لتسريع", "لتوفير", "لا سبب"], correctIndex: 0, explanation: "MIN_ATTEMPTS=3. متوسط محاولة واحدة لا يكفي لتقرير ضعف. 3 حد أدنى." },
-        { id: 9, type: "mcq", question: "ما وظيفة _UNIT_MAP؟", points: 2, options: ["خريطة بُعد → قائمة وحدات مقترحة (rule-based)", "قائمة طلاب", "قائمة مسائل", "لا شيء"], correctIndex: 0, explanation: "_UNIT_MAP: taswir→[fiqh:masail:taswir]، fahm_nass→[fiqh:masail:fahm-nass]، salam..."] },
+        { id: 9, type: "mcq", question: "ما وظيفة _UNIT_MAP؟", points: 2, options: ["خريطة بُعد → قائمة وحدات مقترحة (rule-based)", "قائمة طلاب", "قائمة مسائل", "لا شيء"], correctIndex: 0, explanation: "_UNIT_MAP: taswir→[fiqh:masail:taswir]، fahm_nass→[fiqh:masail:fahm-nass]، salam..." },
         { id: 10, type: "mcq", question: "لماذا rule-based للاقتراحات (لا LLM)؟", points: 3, options: ["لتجنّب توصيات غير قابلة للتفسير — LLM لاحقاً كطبقة تحسين", "لأن LLM بطيء", "لأن LLM غالٍ", "لا سبب"], correctIndex: 0, explanation: "ADR-053: rule-based. LLM يُضاف لاحقاً كطبقة تحسين لا كأساس." },
         { id: 11, type: "mcq", question: "ما وظيفة Student + LearningUnit + Enrollment؟", points: 2, options: ["جداول LMS: طالب، وحدة، تسجيل", "جداول فقهية", "جداول أمنية", "لا شيء"], correctIndex: 0, explanation: "Student + LearningUnit + Enrollment: أساس LMS. تسمح للتسجيل والتتبع." },
         { id: 12, type: "mcq", question: "ما وظيفة Submission؟", points: 2, options: ["تقديم إجابة من طالب (student_id, issue_id, unit_id, answer_text)", "حفظ النتيجة", "حذف", "لا شيء"], correctIndex: 0, explanation: "Submission: تقديم إجابة. يُربط بـRubricAssessment (submission_id)." },
