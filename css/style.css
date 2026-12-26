@@ -1,0 +1,258 @@
+/* ============================================================
+   style.css — تصميم المنصة (RTL + Dark mode)
+   Bootstrap 5.3 RTL يُحمَّل عبر CDN قبل هذا الملف
+   ============================================================ */
+
+:root {
+  --font-arabic: "IBM Plex Sans Arabic", "Cairo", "Tajawal",
+                 "Segoe UI", Tahoma, sans-serif;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-alt: #f1f5f9;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --border: #e2e8f0;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --sidebar-width: 280px;
+}
+
+[data-theme="dark"] {
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --surface-alt: #334155;
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --border: #334155;
+  --accent: #60a5fa;
+  --accent-hover: #3b82f6;
+}
+
+body {
+  font-family: var(--font-arabic);
+  line-height: 1.8;
+  letter-spacing: 0;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+/* -------- Navbar -------- */
+.navbar-brand {
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+/* -------- Sidebar -------- */
+.sidebar {
+  width: var(--sidebar-width);
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  min-height: calc(100vh - 56px);
+  padding: 1rem 0;
+  overflow-y: auto;
+}
+
+.sidebar .list-group-item {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 0.6rem 1rem;
+}
+
+.sidebar .list-group-item:hover {
+  background: var(--surface-alt);
+}
+
+.sidebar .list-group-item.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: transparent;
+}
+
+/* -------- Main -------- */
+.main-content {
+  flex: 1;
+  padding: 1.5rem 2rem;
+  max-width: calc(100% - var(--sidebar-width));
+}
+
+/* -------- Cards -------- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.card-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* -------- Hero -------- */
+.hero {
+  background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+  color: #fff;
+  border-radius: 16px;
+  padding: 2.5rem 2rem;
+  margin-bottom: 2rem;
+}
+
+.hero h1 {
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.hero p {
+  opacity: 0.95;
+  margin-bottom: 0;
+}
+
+/* -------- Phase card -------- */
+.phase-card {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.phase-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.08);
+}
+
+.phase-card .phase-number {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+
+/* -------- Status badges -------- */
+.status-mastered { color: var(--success); }
+.status-in_progress { color: var(--warning); }
+.status-not_started { color: var(--text-muted); }
+
+/* -------- Tabs -------- */
+.nav-tabs .nav-link {
+  color: var(--text-muted);
+  font-weight: 500;
+  border: none;
+  border-bottom: 3px solid transparent;
+}
+
+.nav-tabs .nav-link.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: transparent;
+}
+
+/* -------- Quiz -------- */
+.form-check-label {
+  cursor: pointer;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+
+.form-check-input:checked + .form-check-label {
+  background: rgba(37, 99, 235, 0.08);
+}
+
+/* -------- Sections -------- */
+.section-anchor {
+  scroll-margin-top: 80px;
+}
+
+/* -------- Tables -------- */
+.table {
+  color: var(--text);
+}
+
+.table code {
+  color: var(--accent);
+}
+
+/* -------- Callouts -------- */
+.callout {
+  padding: 1rem 1.25rem;
+  border-radius: 8px;
+  margin: 1rem 0;
+  border-right: 4px solid;
+}
+
+.callout-info {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: var(--accent);
+}
+
+.callout-warning {
+  background: rgba(217, 119, 6, 0.08);
+  border-color: var(--warning);
+}
+
+.callout-success {
+  background: rgba(22, 163, 74, 0.08);
+  border-color: var(--success);
+}
+
+/* -------- Buttons -------- */
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* -------- Responsive -------- */
+@media (max-width: 991.98px) {
+  .sidebar {
+    width: 100%;
+    min-height: auto;
+    border-left: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .main-content {
+    max-width: 100%;
+    padding: 1rem;
+  }
+}
+
+/* -------- RTL numerals in LTR context -------- */
+.num-ltr {
+  direction: ltr;
+  display: inline-block;
+  font-family: monospace;
+  unicode-bidi: embed;
+}
+
+/* -------- Focus -------- */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* -------- Print -------- */
+@media print {
+  .sidebar, .navbar, .btn, .no-print {
+    display: none !important;
+  }
+  .main-content {
+    max-width: 100%;
+    padding: 0;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}

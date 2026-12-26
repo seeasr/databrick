@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>المرحلة 0 — Databricks كمرجع معماري | أكاديمية الذكاء الاصطناعي والفقه المالكي</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="../css/style.css" rel="stylesheet">
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg sticky-top border-bottom" style="background: var(--surface);">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="../index.html">
+      <i class="bi bi-arrow-right"></i> العودة للوحة التحكم
+    </a>
+    <div class="d-flex align-items-center gap-2">
+      <button class="btn btn-sm btn-outline-secondary" id="themeToggle">
+        <i class="bi bi-moon-stars"></i>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<div class="d-flex" style="min-height: calc(100vh - 56px);">
+  <aside class="sidebar">
+    <h6 class="px-3 text-muted small text-uppercase">المراحل</h6>
+    <div class="list-group list-group-flush" id="phasesNav"></div>
+  </aside>
+
+  <main class="main-content">
+    <header class="mb-4">
+      <div class="d-flex align-items-center gap-3 mb-2">
+        <div class="phase-number" style="background: var(--accent); color: white;
+             width: 56px; height: 56px; border-radius: 12px; display: flex;
+             align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 700;">0</div>
+        <div>
+          <h1 class="mb-1">Databricks كمرجع معماري</h1>
+          <p class="text-muted mb-0">المرحلة صفر: دراسة قبل أي تصميم</p>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <span class="badge bg-info"><i class="bi bi-clock"></i> المسار السريع: 5 أيام</span>
+        <span class="badge bg-info"><i class="bi bi-clock"></i> المتعمق: 4 أسابيع</span>
+        <span class="badge bg-info"><i class="bi bi-clock"></i> العملي: أسبوعان</span>
+        <span class="badge bg-secondary"><i class="bi bi-award"></i> الاجتياز: 36/60</span>
+      </div>
+    </header>
+
+    <!-- Tabs -->
+    <ul class="nav nav-tabs mb-4" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active" data-bs-toggle="tab"
+                data-bs-target="#tab-overview">نظرة عامة</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab"
+                data-bs-target="#tab-concepts">المفاهيم</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab"
+                data-bs-target="#tab-application">التطبيقي</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab"
+                data-bs-target="#tab-quiz">الاختبار</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab"
+                data-bs-target="#tab-paths">المسارات</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab"
+                data-bs-target="#tab-tasks">المهام</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab"
+                data-bs-target="#tab-contribution">المساهمة</button>
+      </li>
+    </ul>
+
+    <div class="tab-content">
+      <div class="tab-pane fade show active" id="tab-overview"></div>
+      <div class="tab-pane fade" id="tab-concepts"></div>
+      <div class="tab-pane fade" id="tab-application"></div>
+      <div class="tab-pane fade" id="tab-quiz">
+        <div id="quizContainer"></div>
+      </div>
+      <div class="tab-pane fade" id="tab-paths"></div>
+      <div class="tab-pane fade" id="tab-tasks">
+        <div id="tasksContainer"></div>
+      </div>
+      <div class="tab-pane fade" id="tab-contribution"></div>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/progress.js"></script>
+<script src="../js/app.js"></script>
+<script src="../js/quiz.js"></script>
+<script src="../js/tasks.js"></script>
+<script>
+const PHASE_ID = "phase-00";
+
+document.addEventListener("DOMContentLoaded", () => {
+  const phase = BOOK_DATA.phases.find(p => p.id === PHASE_ID);
+  if (!phase) {
+    alert("المرحلة غير موجودة");
+    return;
+  }
+
+  renderOverview(phase);
+  renderConcepts(phase);
+  renderApplication(phase);
+  renderPaths(phase);
+  renderContribution(phase);
+  Tasks.render(PHASE_ID);
+
+  // تهيئة الاختبار عند فتح التبويب لأول مرة
+  const quizTabBtn = document.querySelector('[data-bs-target="#tab-quiz"]');
+  if (quizTabBtn) {
+    quizTabBtn.addEventListener("shown.bs.tab", () => {
+      if (!document.getElementById("quizContainer").innerHTML.trim()) {
+        Quiz.init(PHASE_ID);
+      }
+    }, { once: true });
+  }
+});
+
+function renderOverview(phase) {
+  document.getElementById("tab-overview").innerHTML = `
+    <div class="card mb-3">
+      <div class="card-body">
+        <h5><i class="bi bi-question-circle"></i> ما هي هذه المرحلة؟</h5>
+        <p>${App.escapeHtml(phase.overview.what)}</p>
+      </div>
+    </div>
+    <div class="card mb-3">
+      <div class="card-body">
+        <h5><i class="bi bi-bullseye"></i> لماذا؟</h5>
+        <p>${App.escapeHtml(phase.overview.why)}</p>
+      </div>
+    </div>
+    <div class="card mb-3">
+      <div class="card-body">
+        <h5><i class="bi bi-diagram-2"></i> علاقتها بالمراحل</h5>
+        <p>${App.escapeHtml(phase.overview.relation)}</p>
+        ${phase.prerequisites.length ? `
+          <p class="mb-0">
+            <strong>المتطلبات السابقة:</strong>
+            ${phase.prerequisites.map(pr => {
+              const p = BOOK_DATA.phases.find(x => x.id === pr);
+              return `<a href="${pr}.html" class="badge bg-secondary text-decoration-none me-1">
+                        ${p ? p.number + ". " + p.title : pr}
+                      </a>`;
+            }).join("")}
+          </p>
+        ` : `<p class="mb-0 text-muted">لا متطلبات سابقة — المرحلة الأولى.</p>`}
+      </div>
+    </div>
+    <div class="card mb-3">
+      <div class="card-body">
+        <h5><i class="bi bi-list-check"></i> مؤشرات النجاح</h5>
+        <ul class="mb-0">
+          ${phase.kpis.map(k => `<li>${App.escapeHtml(k)}</li>`).join("")}
+        </ul>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-body">
+        <h5><i class="bi bi-box-arrow-right"></i> المخرجات المتوقعة</h5>
+        <ul class="mb-0">
+          ${phase.outputs.map(o => `<li>${App.escapeHtml(o)}</li>`).join("")}
+        </ul>
+      </div>
+    </div>
+  `;
+}
+
+function renderConcepts(phase) {
+  document.getElementById("tab-concepts").innerHTML = `
+    <div class="card">
+      <div class="card-body">
+        <h5 class="mb-3">المفاهيم والمصطلحات</h5>
+        ${phase.concepts.map(c => `
+          <div class="mb-3 pb-3 border-bottom">
+            <h6 class="text-primary mb-1">${App.escapeHtml(c.name)}</h6>
+            <p class="mb-0">${App.escapeHtml(c.desc)}</p>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `;
+}
+
+function renderApplication(phase) {
+  document.getElementById("tab-application").innerHTML = `
+    <div class="card mb-3">
+      <div class="card-body">
+        <h5><i class="bi bi-tools"></i> الأدوات والموارد</h5>
+        <ul class="mb-0">
+          ${phase.tools.map(t => `
+            <li class="mb-2">
+              ${t.url ? `<a href="${t.url}" target="_blank" rel="noopener">${App.escapeHtml(t.name)}</a>`
+                      : `<strong>${App.escapeHtml(t.name)}</strong>`}
+              — <span class="text-muted">${App.escapeHtml(t.desc)}</span>
+            </li>
+          `).join("")}
+        </ul>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-body">
+        <h5><i class="bi bi-lightbulb"></i> التوصيات العملية</h5>
+        <ul class="mb-0">
+          ${phase.recommendations.map(r => `<li>${App.escapeHtml(r)}</li>`).join("")}
+        </ul>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-body">
+        <h5><i class="bi bi-list-ol"></i> خطوات العمل</h5>
+        <ol class="mb-0">
+          ${phase.steps.map(s => `
+            <li class="mb-2">
+              <strong>${App.escapeHtml(s.title)}</strong>
+              <br><span class="text-muted small">${App.escapeHtml(s.detail)}</span>
+            </li>
+          `).join("")}
+        </ol>
+      </div>
+    </div>
+
+    ${phase.examples.length ? `
+      <div class="card mb-3">
+        <div class="card-body">
+          <h5><i class="bi bi-star"></i> أمثلة تطبيقية</h5>
+          ${phase.examples.map(ex => `
+            <div class="callout callout-info">
+              <strong>${App.escapeHtml(ex.title)}</strong>
+              <p class="mb-0 mt-1">${App.escapeHtml(ex.detail)}</p>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    ` : ""}
+
+    <div class="card">
+      <div class="card-body">
+        <h5><i class="bi bi-exclamation-triangle"></i> الأخطاء الشائعة وحلولها</h5>
+        ${phase.commonMistakes.map(m => `
+          <div class="mb-3 pb-3 border-bottom">
+            <p class="mb-1">
+              <span class="badge bg-danger">خطأ</span>
+              ${App.escapeHtml(m.mistake)}
+            </p>
+            <p class="mb-0">
+              <span class="badge bg-success">حل</span>
+              ${App.escapeHtml(m.fix)}
+            </p>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `;
+}
+
+function renderPaths(phase) {
+  const paths = phase.learningPaths;
+  const entries = [
+    { key: "quick", badge: "success", icon: "lightning-charge" },
+    { key: "deep", badge: "primary", icon: "book" },
+    { key: "practical", badge: "warning", icon: "wrench-adjustable" }
+  ];
+
+  const chosen = Progress.getChosenPath(PHASE_ID);
+
+  document.getElementById("tab-paths").innerHTML = `
+    <div class="row g-3">
+      ${entries.map(({ key, badge, icon }) => {
+        const p = paths[key];
+        if (!p || !p.title) return "";
+        return `
+          <div class="col-md-4">
+            <div class="card h-100 ${chosen === key ? 'border-primary border-2' : ''}">
+              <div class="card-body">
+                <h5>
+                  <i class="bi bi-${icon} text-${badge}"></i>
+                  ${App.escapeHtml(p.title)}
+                </h5>
+                <p class="text-muted small mb-2">
+                  <i class="bi bi-clock"></i> ${App.escapeHtml(p.duration)}
+                </p>
+                <p class="small mb-3">${App.escapeHtml(p.focus || "")}</p>
+                <ul class="small mb-3">
+                  ${(p.content || []).map(c => `<li>${App.escapeHtml(c)}</li>`).join("")}
+                </ul>
+                <div class="mb-2">
+                  <strong class="small">المخرجات:</strong>
+                  <ul class="small mb-0">
+                    ${(p.deliverables || []).map(d => `<li>${App.escapeHtml(d)}</li>`).join("")}
+                  </ul>
+                </div>
+                <button class="btn btn-sm btn-${badge} w-100"
+                        onclick="Progress.setChosenPath('${PHASE_ID}','${key}');location.reload();">
+                  ${chosen === key ? '✓ اخترت هذا المسار' : 'اختر هذا المسار'}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+function renderContribution(phase) {
+  document.getElementById("tab-contribution").innerHTML = `
+    <div class="card">
+      <div class="card-body">
+        <h5><i class="bi bi-diagram-3"></i> مساهمة المرحلة في المشروع العام</h5>
+        <p>${App.escapeHtml(phase.contribution)}</p>
+      </div>
+    </div>
+  `;
+}
+</script>
+</body>
+</html>
