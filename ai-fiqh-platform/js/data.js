@@ -2316,4 +2316,4 @@ const BOOK_DATA = {
   ]
 };
 
-         window.BOOK_DATA=BOOK_DATA
+       //  window.BOOK_DATA=BOOK_DATA
