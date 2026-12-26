@@ -2315,3 +2315,5 @@ const BOOK_DATA = {
     { title: "mirt", url: "https://mirt.readthedocs.io/", note: "IRT (v2)" }
   ]
 };
+
+         window.BOOK_DATA=BOOK_DATA
