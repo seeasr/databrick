@@ -11,7 +11,7 @@ const App = {
      INIT
   --------------------------------------------------------- */
   init() {
-    if (!BOOK_DATA) {
+    if (!window.BOOK_DATA) {
       document.getElementById('main-content').innerHTML = `
         <div class="alert alert-danger">
           <h4><i class="bi bi-exclamation-octagon"></i> ملف البيانات غير موجود</h4>
@@ -19,7 +19,7 @@ const App = {
         </div>`;
       return;
     }
-    this.data = BOOK_DATA;
+    this.data = window.BOOK_DATA;
     this.renderHeader();
     this.renderSidebar();
     this.renderOverview();
