@@ -1,0 +1,292 @@
+/* ============================================================
+   منصة الذكاء الاصطناعي الهندسية والفقه المالكي — styles.css
+   ============================================================ */
+
+:root {
+  --brand-primary: #0d6efd;
+  --brand-success: #198754;
+  --brand-info: #0dcaf0;
+  --brand-warning: #ffc107;
+  --brand-danger: #dc3545;
+  --brand-purple: #6610f2;
+  --bg-soft: #f5f7fa;
+  --card-shadow: 0 2px 12px rgba(13, 110, 253, .06);
+  --card-shadow-hover: 0 6px 24px rgba(13, 110, 253, .12);
+  --border-soft: #e9ecef;
+}
+
+* { -webkit-font-smoothing: antialiased; }
+
+body {
+  font-family: 'Segoe UI', 'Tahoma', 'Arial', 'Noto Sans Arabic', sans-serif;
+  background: var(--bg-soft);
+  color: #212529;
+  line-height: 1.7;
+}
+
+/* ---------- Header ---------- */
+.page-header {
+  background: linear-gradient(135deg, #0d6efd 0%, #6610f2 100%);
+  color: #fff;
+  padding: 2rem 0;
+  box-shadow: 0 4px 20px rgba(13, 110, 253, .25);
+  position: relative;
+  overflow: hidden;
+}
+
+.page-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 20% 80%, rgba(255,255,255,.12), transparent 50%),
+              radial-gradient(circle at 80% 20%, rgba(255,255,255,.08), transparent 50%);
+  pointer-events: none;
+}
+
+.stat-pill {
+  background: rgba(255,255,255,.15);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 12px;
+  padding: .5rem 1rem;
+  text-align: center;
+  min-width: 80px;
+}
+.stat-value { font-size: 1.5rem; font-weight: 700; line-height: 1; }
+.stat-label { font-size: .72rem; opacity: .85; margin-top: 2px; }
+
+/* ---------- Sidebar ---------- */
+.sidebar {
+  background: #fff;
+  min-height: calc(100vh - 140px);
+  border-left: 1px solid var(--border-soft);
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow-y: auto;
+}
+.sidebar-inner { padding: 1.25rem .75rem; }
+.sidebar-label {
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: #6c757d;
+  padding: 0 .5rem;
+  margin-bottom: .5rem;
+}
+.sidebar-divider {
+  height: 1px;
+  background: var(--border-soft);
+  margin: .75rem 0;
+}
+
+.phase-link {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .6rem .75rem;
+  border-radius: .55rem;
+  text-decoration: none;
+  color: #495057;
+  transition: all .18s ease;
+  margin-bottom: .2rem;
+  border-right: 3px solid transparent;
+  font-size: .88rem;
+}
+.phase-link:hover { background: #f1f5ff; color: var(--brand-primary); }
+.phase-link.active {
+  background: #e7f1ff;
+  border-right-color: var(--brand-primary);
+  color: var(--brand-primary);
+  font-weight: 600;
+}
+.phase-link.completed { border-right-color: var(--brand-success); }
+.phase-link.completed .phase-check { color: var(--brand-success); }
+.phase-check { margin-right: auto; font-size: .85rem; color: #adb5bd; }
+.phase-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #e9ecef;
+  color: #495057;
+  font-size: .72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.phase-link.active .phase-num { background: var(--brand-primary); color: #fff; }
+.phase-title { flex: 1; line-height: 1.3; }
+
+.home-link { background: #f8f9fa; font-weight: 600; }
+.home-link:hover { background: #e7f1ff; }
+
+/* ---------- Cards ---------- */
+.stat-card {
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  box-shadow: var(--card-shadow);
+  transition: box-shadow .2s;
+  background: #fff;
+}
+.stat-card:hover { box-shadow: var(--card-shadow-hover); }
+
+.phase-section { margin-bottom: 1.5rem; }
+.phase-section .card-header {
+  border-radius: 14px 14px 0 0 !important;
+  border: none;
+  padding: .9rem 1.25rem;
+  font-weight: 600;
+}
+
+/* ---------- Phase header ---------- */
+.phase-header {
+  background: #fff;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  box-shadow: var(--card-shadow);
+}
+.phase-icon-large {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #e7f1ff 0%, #d0e2ff 100%);
+  color: var(--brand-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  flex-shrink: 0;
+}
+.phase-meta-badges { display: flex; flex-wrap: wrap; gap: .4rem; }
+.phase-meta-badges .badge { font-weight: 500; padding: .45rem .7rem; }
+
+/* ---------- Concept cards ---------- */
+.concept-card {
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  transition: all .2s;
+  background: #fff;
+}
+.concept-card:hover {
+  border-color: var(--brand-info);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 16px rgba(13, 202, 240, .15);
+}
+.concept-card .card-title { color: var(--brand-primary); font-weight: 600; }
+
+/* ---------- Steps ---------- */
+.step-num {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  background: var(--brand-primary);
+  color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: .85rem;
+  flex-shrink: 0;
+}
+.list-group-item { border-color: var(--border-soft); }
+
+/* ---------- Code examples ---------- */
+.example-code {
+  background: #1e1e2e;
+  color: #cdd6f4;
+  padding: 1rem;
+  border-radius: 8px;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: .82rem;
+  direction: ltr;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+/* ---------- Quiz ---------- */
+.quiz-question {
+  background: #fff;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+}
+.quiz-option {
+  cursor: pointer;
+  padding: .75rem 1rem;
+  border: 1.5px solid var(--border-soft);
+  border-radius: 10px;
+  margin-bottom: .5rem;
+  transition: all .15s;
+  background: #fff;
+}
+.quiz-option:hover { background: #f8f9fa; border-color: #ced4da; }
+.quiz-option.selected { background: #e7f1ff; border-color: var(--brand-primary); }
+.quiz-option.correct { background: #d1e7dd; border-color: var(--brand-success); }
+.quiz-option.incorrect { background: #f8d7da; border-color: var(--brand-danger); }
+.quiz-option .form-check-input:checked { background-color: var(--brand-primary); border-color: var(--brand-primary); }
+
+.quiz-feedback {
+  border-radius: 10px;
+  padding: .75rem 1rem;
+  font-size: .9rem;
+}
+.quiz-feedback.alert-success { background: #d1e7dd; border-color: #a3cfbb; }
+.quiz-feedback.alert-danger { background: #f8d7da; border-color: #f1aeb5; }
+
+/* ---------- Learning paths ---------- */
+.path-card { border-radius: 12px; overflow: hidden; height: 100%; }
+.path-card .card-header { font-weight: 600; }
+.path-card ul { padding-right: 1.2rem; margin-bottom: 0; }
+
+/* ---------- Search results ---------- */
+.search-result-card { cursor: pointer; transition: all .2s; }
+.search-result-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--card-shadow-hover);
+  border-color: var(--brand-primary);
+}
+
+/* ---------- Progress ---------- */
+.progress-info { padding: 0 .5rem; }
+
+/* ---------- Footer ---------- */
+.footer {
+  background: #fff;
+  border-top: 1px solid var(--border-soft);
+  margin-top: 2rem;
+}
+
+/* ---------- Utilities ---------- */
+.pill-badge { border-radius: 99px; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 991px) {
+  .sidebar {
+    position: relative;
+    min-height: auto;
+    max-height: none;
+    border-left: none;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .sidebar-inner { padding: 1rem; }
+  #sidebar-phases { max-height: 320px; overflow-y: auto; }
+  .phase-icon-large { width: 48px; height: 48px; font-size: 1.5rem; }
+}
+
+/* ---------- Scrollbar ---------- */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: #f1f3f5; }
+::-webkit-scrollbar-thumb { background: #ced4da; border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: #adb5bd; }
+
+/* ---------- Print ---------- */
+@media print {
+  .sidebar, .page-header, .footer, .btn { display: none !important; }
+  .main-area { width: 100% !important; }
+  .stat-card { box-shadow: none; border: 1px solid #dee2e6; }
+}
