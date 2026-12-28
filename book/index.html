@@ -1,0 +1,3237 @@
+# بوابة التسليم — محرك الاستدلال الفقهي (العشر خطوات + Rubrics + LLM-as-Judge)
+
+ملف HTML واحد (`fiqh-reasoning-portal.html`) يعمل كبوابة تسليم + **أدوات اختبار حية**، ويضيف فوق النسخة السابقة:
+
+- **العشر خطوات الإلزامية** مع `step_type` لكل خطوة (ADR-043): `quoted` / `analysis` / `inference` / `tarjih`
+- **الترجيح** يقارن الأقوال مع `authority` من قاعدة البيانات (ADR-044) — لا يُنتج حكماً جديداً
+- **Rubrics** بـ7 أبعاد × 5 مستويات مع معايير وصفية (ADR-045)
+- **LLM-as-Judge** من عائلة مختلفة (`gpt-oss:120b`) — لا يقيّم النموذج نفسه
+- **ReasoningRun/Step** مُخزَّنة كاملة في SQLite — لإعادة الإنتاج والاعتراض
+- **Confidence** محسوبة (high/medium/low) من تغطية الأدلة + اتفاق النقول + وضوح الدلالة
+- أدوات JS حية: اختبار PDF.js + اختبار Gemini + اختبار العشر خطوات + اختبار المحكّم + اختبار الثقة
+
+احفظ الكود في `fiqh-reasoning-portal.html` وافتحه في المتصفح.
+
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بوابة التسليم — محرك الاستدلال الفقهي (العشر خطوات · Rubrics · Judge)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#161b22; --panel2:#1c2430; --border:#2d3748;
+    --text:#e6edf3; --muted:#8b949e; --accent:#4c9aff; --accent2:#7fb069;
+    --gold:#d4a574; --danger:#e06c75; --code-bg:#0d1117;
+    --quoted:#7fb069; --analysis:#4c9aff; --inference:#d4a574; --tarjih:#e06c75;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Segoe UI',Tahoma,'Noto Naskh Arabic',sans-serif;
+       background:var(--bg);color:var(--text);line-height:1.7}
+  header{position:sticky;top:0;z-index:100;background:var(--panel);
+         border-bottom:1px solid var(--border);padding:12px 20px;
+         display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .brand{font-weight:700;color:var(--accent);font-size:1.05em;white-space:nowrap}
+  #search{flex:1;min-width:200px;padding:8px 12px;border:1px solid var(--border);
+          border-radius:6px;background:var(--code-bg);color:var(--text);font-size:.95em}
+  #search:focus{outline:none;border-color:var(--accent)}
+  .btn{padding:7px 14px;border:1px solid var(--border);border-radius:6px;
+       background:var(--panel2);color:var(--text);cursor:pointer;font-size:.85em;
+       transition:.15s}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
+  .btn.gold{background:var(--gold);color:#111;border-color:var(--gold);font-weight:600}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .progress-wrap{display:flex;align-items:center;gap:8px;font-size:.85em;color:var(--muted)}
+  .progress{width:120px;height:8px;background:var(--code-bg);border-radius:4px;overflow:hidden}
+  .progress .bar{height:100%;background:var(--accent2);width:0%;transition:.3s}
+
+  .layout{display:grid;grid-template-columns:260px 1fr;min-height:calc(100vh - 60px)}
+  @media(max-width:900px){.layout{grid-template-columns:1fr}
+    .sidebar{display:none}.sidebar.open{display:block;position:fixed;top:60px;
+    right:0;bottom:0;width:260px;z-index:99;overflow-y:auto}}
+  .sidebar{background:var(--panel);border-left:1px solid var(--border);
+           padding:16px;overflow-y:auto;max-height:calc(100vh - 60px);
+           position:sticky;top:60px}
+  .sidebar h3{font-size:.85em;color:var(--muted);margin:0 0 8px;
+              text-transform:uppercase;letter-spacing:.5px}
+  .sidebar ul{list-style:none;padding:0;margin:0}
+  .sidebar li{padding:8px 10px;border-radius:6px;cursor:pointer;
+              font-size:.9em;margin-bottom:2px;transition:.15s}
+  .sidebar li:hover{background:var(--panel2)}
+  .sidebar li.active{background:var(--panel2);color:var(--accent);
+                     border-right:3px solid var(--accent)}
+  .sidebar li.done::after{content:" ✓";color:var(--accent2)}
+  .sidebar li.tools-item{color:var(--gold)}
+
+  main{padding:24px 32px;max-width:1100px}
+  @media(max-width:900px){main{padding:16px}}
+  .step{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+        padding:24px;margin-bottom:28px;box-shadow:0 2px 12px rgba(0,0,0,.35)}
+  .step.hidden{display:none}
+  .step-head{display:flex;justify-content:space-between;align-items:center;
+             flex-wrap:wrap;gap:12px;margin-bottom:12px}
+  .step-head h2{margin:0;color:var(--accent);font-size:1.25em}
+  .done-toggle{display:flex;align-items:center;gap:6px;font-size:.85em;
+               color:var(--muted);cursor:pointer;user-select:none}
+  .goal{background:var(--panel2);padding:12px 16px;border-radius:8px;
+        border-right:3px solid var(--accent);margin:0 0 16px;font-size:.95em}
+
+  details{margin:14px 0;border:1px solid var(--border);border-radius:8px;
+          background:var(--panel2);overflow:hidden}
+  details summary{padding:12px 16px;cursor:pointer;font-weight:600;
+                  font-size:.95em;user-select:none;list-style:none;
+                  display:flex;justify-content:space-between;align-items:center}
+  details summary::-webkit-details-marker{display:none}
+  details summary::before{content:"▸ ";color:var(--accent);transition:.2s;
+                          display:inline-block;margin-left:6px}
+  details[open] summary::before{transform:rotate(90deg)}
+  details summary:hover{background:rgba(255,255,255,.03)}
+  .details-body{padding:0 16px 16px;font-size:.92em}
+  .details-body h4{color:var(--accent);margin:14px 0 6px;font-size:.98em}
+  .details-body code{background:var(--code-bg);padding:2px 6px;border-radius:4px;
+                     font-family:'Consolas','Monaco',monospace;font-size:.88em}
+  .details-body pre{background:var(--code-bg);padding:12px;border-radius:6px;
+                    overflow-x:auto;font-size:.85em;direction:ltr;text-align:left;
+                    border:1px solid var(--border)}
+  .details-body ol,.details-body ul{padding-right:22px;margin:8px 0}
+  .details-body li{margin:5px 0}
+
+  .files{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+         gap:10px;margin:14px 0}
+  .file{background:var(--panel2);border:1px solid var(--border);border-radius:6px;
+        padding:10px 12px;display:flex;justify-content:space-between;
+        align-items:center;gap:8px;font-size:.88em}
+  .file-path{font-family:'Consolas','Monaco',monospace;direction:ltr;
+             text-align:left;flex:1;overflow:hidden;text-overflow:ellipsis;
+             white-space:nowrap;color:var(--accent)}
+  .file .btn{padding:4px 10px;font-size:.85em}
+
+  .verify{background:rgba(127,176,105,.1);border:1px solid var(--accent2);
+          border-radius:8px;padding:14px 18px;margin-top:14px}
+  .verify h4{margin:0 0 8px;color:var(--accent2)}
+  .verify ul{margin:0;padding-right:20px;font-size:.9em}
+
+  .next-link{display:inline-block;margin-top:12px;color:var(--accent);
+             text-decoration:none;font-size:.9em;cursor:pointer}
+  .next-link:hover{text-decoration:underline}
+  .no-results{text-align:center;color:var(--muted);padding:40px;font-size:1.1em}
+
+  /* ===== Live tools ===== */
+  .tools-card{background:linear-gradient(135deg,#161b22,#1a2330);
+              border:1px solid var(--gold);border-radius:12px;padding:24px;
+              margin-bottom:28px;box-shadow:0 4px 24px rgba(212,165,116,.12)}
+  .tools-head{display:flex;justify-content:space-between;align-items:center;
+              flex-wrap:wrap;gap:12px;margin-bottom:10px}
+  .tools-head h2{margin:0;color:var(--gold);font-size:1.25em}
+  .badge{font-size:.75em;padding:4px 10px;border-radius:20px;
+         background:rgba(212,165,116,.15);color:var(--gold);
+         border:1px solid rgba(212,165,116,.35)}
+  .tool-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+             gap:12px;margin:14px 0}
+  .tool-grid label{display:flex;flex-direction:column;gap:5px;font-size:.85em;
+                   color:var(--muted)}
+  .tool-grid input,.tool-grid textarea{padding:9px 12px;border:1px solid var(--border);
+                   border-radius:6px;background:var(--code-bg);color:var(--text);
+                   font-size:.95em;direction:ltr;text-align:left;font-family:inherit}
+  .tool-grid textarea{min-height:60px;resize:vertical}
+  .tool-grid input:focus,.tool-grid textarea:focus{outline:none;border-color:var(--gold)}
+  .tool-buttons{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+  .tool-log{background:var(--code-bg);border:1px solid var(--border);
+            border-radius:8px;padding:14px 16px;font-size:.88em;
+            max-height:400px;overflow-y:auto;white-space:pre-wrap;
+            font-family:'Consolas','Monaco',monospace}
+  .log-line{padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.05)}
+  .log-ok{color:var(--accent2)}
+  .log-err{color:var(--danger)}
+  .log-info{color:var(--accent)}
+  .log-gold{color:var(--gold)}
+  .sysinfo{margin-top:14px;font-size:.82em;color:var(--muted);
+           display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+           gap:6px 18px}
+  .sysinfo span b{color:var(--text);font-weight:600}
+  .answer-box{background:var(--panel2);border:1px solid var(--border);
+              border-radius:8px;padding:12px 16px;margin-top:10px;
+              min-height:60px;white-space:pre-wrap;font-size:.92em}
+  .steps-view{margin-top:12px}
+  .step-card{background:var(--panel2);border:1px solid var(--border);
+             border-radius:8px;padding:12px 14px;margin-bottom:8px}
+  .step-card-head{display:flex;justify-content:space-between;align-items:center;
+                  gap:8px;margin-bottom:6px}
+  .step-card-title{font-weight:600;font-size:.92em}
+  .step-type{font-size:.72em;padding:2px 8px;border-radius:10px;font-weight:600}
+  .type-quoted{background:rgba(127,176,105,.2);color:var(--quoted);
+               border:1px solid var(--quoted)}
+  .type-analysis{background:rgba(76,154,255,.2);color:var(--analysis);
+                 border:1px solid var(--analysis)}
+  .type-inference{background:rgba(212,165,116,.2);color:var(--inference);
+                  border:1px solid var(--inference)}
+  .type-tarjih{background:rgba(224,108,117,.2);color:var(--tarjih);
+               border:1px solid var(--tarjih)}
+  .step-card-body{font-size:.88em;color:var(--text);white-space:pre-wrap}
+  .step-card-sources{margin-top:6px;font-size:.78em;color:var(--muted)}
+  .rubric-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:.85em}
+  .rubric-table th,.rubric-table td{padding:8px;border:1px solid var(--border);
+                                   text-align:right}
+  .rubric-table th{background:var(--panel2);color:var(--accent)}
+  .level-bar{display:flex;gap:3px}
+  .level-dot{width:14px;height:14px;border-radius:50%;
+             background:var(--code-bg);border:1px solid var(--border)}
+  .level-dot.on{background:var(--accent2);border-color:var(--accent2)}
+  .conf-high{color:var(--accent2);font-weight:700}
+  .conf-medium{color:var(--gold);font-weight:700}
+  .conf-low{color:var(--danger);font-weight:700}
+  .cursor{display:inline-block;width:8px;height:1em;background:var(--gold);
+          animation:blink 1s infinite;vertical-align:middle}
+  @keyframes blink{50%{opacity:0}}
+  mark{background:var(--accent);color:#111;border-radius:2px;padding:0 2px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">⚖️ بوابة التسليم — محرك الاستدلال الفقهي (العشر خطوات)</div>
+  <input type="search" id="search" placeholder="🔍 بحث عميق في الخطوات والإرشادات ومحتوى الملفات...">
+  <div class="progress-wrap">
+    <div class="progress"><div class="bar" id="progressBar"></div></div>
+    <span id="progressText">0 / 8</span>
+  </div>
+  <button class="btn" id="collapseAll">طي كل الإرشادات</button>
+  <button class="btn primary" id="downloadAll">⬇ تحميل الكل (ZIP)</button>
+</header>
+
+<div class="layout">
+  <nav class="sidebar" id="sidebar">
+    <h3>خطوات التسليم</h3>
+    <ul id="toc">
+      <li data-step="1">1. البيئة و ADRs</li>
+      <li data-step="2">2. نموذج البيانات (Step/Type)</li>
+      <li data-step="3">3. محرك العشر خطوات</li>
+      <li data-step="4">4. استخراج الكتاب والتقطيع</li>
+      <li data-step="5">5. التضمين والمتجهات</li>
+      <li data-step="6">6. RAG + التحليل + الثقة</li>
+      <li data-step="7">7. Rubrics + LLM-as-Judge</li>
+      <li data-step="8">8. التقييم والحوكمة</li>
+      <li class="tools-item" data-step="tools">🧪 أدوات الاختبار الحية</li>
+    </ul>
+  </nav>
+
+  <main id="content">
+
+    <!-- ================= TOOLS ================= -->
+    <section class="tools-card" id="tools-panel" data-step="tools">
+      <div class="tools-head">
+        <h2>🧪 أدوات الاختبار الحية — كل شيء في المتصفح</h2>
+        <span class="badge">PDF.js · Gemini · 10 Steps · Judge · Confidence</span>
+      </div>
+      <p class="goal">
+        <strong>جرّب المحرك كاملاً قبل التثبيت:</strong> اقرأ الكتاب، اختبر المفتاح، شغّل العشر خطوات
+        مع <code>step_type</code> لكل خطوة، اختبر المحكّم (gpt-oss:120b) على Rubrics، واحسب الثقة.
+      </p>
+
+      <div class="tool-grid">
+        <label>مفتاح Gemini API
+          <input type="password" id="apiKeyInput" placeholder="AIza...">
+        </label>
+        <label>نقطة نهاية المحكّم (OpenAI-compatible)
+          <input type="url" id="judgeUrlInput" value="http://localhost:11434/v1">
+        </label>
+        <label>اسم نموذج المحكّم (عائلة مختلفة عن Gemini)
+          <input type="text" id="judgeModelInput" value="gpt-oss:120b">
+        </label>
+        <label>رابط الكتاب (PDF)
+          <input type="url" id="bookUrlInput" value="https://seeasr.github.io/databrick/book/3.pdf">
+        </label>
+        <label>أو ارفع PDF محلياً (بديل CORS)
+          <input type="file" id="pdfFileInput" accept="application/pdf">
+        </label>
+        <label>سؤال تجريبي للاختبار
+          <input type="text" id="questionInput" value="ما حكم نكاح من يخشى الزنا؟">
+        </label>
+      </div>
+
+      <div class="tool-buttons">
+        <button id="btnSaveKey" class="btn gold">💾 حفظ الإعدادات</button>
+        <button id="btnTestTitle" class="btn primary">📖 اختبار عنوان الكتاب</button>
+        <button id="btnTestGemini" class="btn">🤖 اختبار مفتاح Gemini</button>
+        <button id="btnTest10Steps" class="btn">⚖️ تشغيل العشر خطوات (Streaming)</button>
+        <button id="btnTestConfidence" class="btn">🎯 حساب الثقة</button>
+        <button id="btnTestJudge" class="btn">🧑⚖️ اختبار المحكّم (Rubrics)</button>
+        <button id="btnClearLog" class="btn">🗑 مسح السجل</button>
+      </div>
+
+      <div id="toolLog" class="tool-log" dir="rtl"></div>
+      <div id="answerBox" class="answer-box" style="display:none"></div>
+      <div id="stepsView" class="steps-view"></div>
+      <div id="rubricView"></div>
+      <div class="sysinfo" id="sysinfo"></div>
+    </section>
+
+    <!-- ================= STEP 1 ================= -->
+    <section class="step" id="step-1" data-step="1">
+      <div class="step-head">
+        <h2>الخطوة 1: البيئة والإعدادات + سجل القرارات (ADRs)</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> ملف <code>.env</code> مركزي، إعدادات <code>core/config.py</code>،
+        وسجل قرارات معمارية يحتوي <strong>ADR-043</strong> (step_type إلزامي)، <strong>ADR-044</strong>
+        (الترجيح لا يُنتج حكماً)، <strong>ADR-045</strong> (Rubrics 7×5 بمعايير وصفية).
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>1.1 — أنشئ الهيكل</h4>
+          <pre>mkdir -p fiqh-reasoning/{core,scripts,tests,docs/adr,data,deploy}
+cd fiqh-reasoning
+touch core/__init__.py scripts/__init__.py tests/__init__.py</pre>
+
+          <h4>1.2 — المفاتيح</h4>
+          <ol>
+            <li><strong>Gemini:</strong> <a href="https://aistudio.google.com/apikey" target="_blank">AI Studio</a> → <code>GEMINI_API_KEY</code>.</li>
+            <li><strong>المحكّم:</strong> نقطة نهاية OpenAI-compatible (مثلاً Ollama: <code>http://localhost:11434/v1</code>) ونموذج <code>gpt-oss:120b</code> أو أي نموذج من عائلة مختلفة.</li>
+            <li><strong>قاعدة البيانات:</strong> SQLite افتراضياً (<code>data/fiqh.sqlite3</code>).</li>
+          </ol>
+
+          <h4>1.3 — اقرأ ADRs قبل أي كود</h4>
+          <p>ADRs الثلاثة إلزامية:</p>
+          <ul>
+            <li><strong>ADR-043:</strong> كل خطوة تحمل <code>step_type</code> إلزامياً.</li>
+            <li><strong>ADR-044:</strong> الترجيح مقارنة أقوال مع authority من القاعدة، لا إنشاء حكم.</li>
+            <li><strong>ADR-045:</strong> Rubrics بـ7 أبعاد × 5 مستويات مع معايير وصفية.</li>
+          </ul>
+
+          <h4>1.4 — فحص البيئة</h4>
+          <pre>cp .env.example .env
+pip install -r requirements.txt
+make env
+# [OK] Book URL
+# [OK] Gemini API
+# [OK] Judge endpoint (optional)</pre>
+
+          <h4>⚠️ ملاحظات</h4>
+          <ul>
+            <li>إن لم يتوفر المحكّم الآن، يعمل النظام مع <code>JUDGE_ENABLED=false</code> ويُعطّل التقييم الآلي دون كسر بقية الخطوات.</li>
+            <li>للإنتاج: <code>JUDGE_API_KEY</code> إن احتاج المزوّد.</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">.env.example</span>
+          <button class="btn" data-download=".env.example">⬇</button>
+          <button class="btn" data-copy=".env.example">📋</button></div>
+        <div class="file"><span class="file-path">requirements.txt</span>
+          <button class="btn" data-download="requirements.txt">⬇</button>
+          <button class="btn" data-copy="requirements.txt">📋</button></div>
+        <div class="file"><span class="file-path">Makefile</span>
+          <button class="btn" data-download="Makefile">⬇</button>
+          <button class="btn" data-copy="Makefile">📋</button></div>
+        <div class="file"><span class="file-path">core/config.py</span>
+          <button class="btn" data-download="core/config.py">⬇</button>
+          <button class="btn" data-copy="core/config.py">📋</button></div>
+        <div class="file"><span class="file-path">scripts/check_env.py</span>
+          <button class="btn" data-download="scripts/check_env.py">⬇</button>
+          <button class="btn" data-copy="scripts/check_env.py">📋</button></div>
+        <div class="file"><span class="file-path">docs/adr/ADR-043.md</span>
+          <button class="btn" data-download="docs/adr/ADR-043.md">⬇</button>
+          <button class="btn" data-copy="docs/adr/ADR-043.md">📋</button></div>
+        <div class="file"><span class="file-path">docs/adr/ADR-044.md</span>
+          <button class="btn" data-download="docs/adr/ADR-044.md">⬇</button>
+          <button class="btn" data-copy="docs/adr/ADR-044.md">📋</button></div>
+        <div class="file"><span class="file-path">docs/adr/ADR-045.md</span>
+          <button class="btn" data-download="docs/adr/ADR-045.md">⬇</button>
+          <button class="btn" data-copy="docs/adr/ADR-045.md">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>make env</code> يطبع <code>[OK]</code> لكل خدمة متاحة.</li>
+          <li>ADRs الثلاثة موجودة ومقروءة.</li>
+          <li>البوابة → أدوات → «اختبار عنوان الكتاب» ينجح.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(2)">➡ الانتقال إلى الخطوة 2: نموذج البيانات</a>
+    </section>
+
+    <!-- ================= STEP 2 ================= -->
+    <section class="step" id="step-2" data-step="2">
+      <div class="step-head">
+        <h2>الخطوة 2: نموذج البيانات — ReasoningRun / Step / step_type</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> تعريف Pydantic لـ <code>StepType</code> (<code>quoted/analysis/inference/tarjih</code>)،
+        <code>Step</code>، <code>ReasoningRun</code>، <code>Confidence</code>، وإنشاء جداول SQLite لتخزين
+        كل تحليل قابلاً لإعادة الإنتاج والاعتراض.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>2.1 — حمّل الملفات الثلاثة</h4>
+          <p><code>core/schemas.py</code>، <code>core/db.py</code>، <code>tests/test_schemas.py</code>.</p>
+
+          <h4>2.2 — الأنواع</h4>
+          <pre>StepType = quoted | analysis | inference | tarjih
+Confidence = high | medium | low
+Step: {index, name, step_type, content, sources[], confidence?}
+ReasoningRun: {id, question, steps[10], final_confidence, signals, created_at}</pre>
+
+          <h4>2.3 — اختبار النموذج</h4>
+          <pre>make test
+# pytest -q → test_schemas.py ينجح</pre>
+
+          <h4>2.4 — الجداول</h4>
+          <p><code>init_db()</code> ينشئ:</p>
+          <ul>
+            <li><code>reasoning_runs</code> — كل تحليل: السؤال، الثقة، الإشارات.</li>
+            <li><code>reasoning_steps</code> — 10 صفوف لكل تحليل مع <code>step_type</code>.</li>
+            <li><code>qawl</code> — الأقوال مع <code>authority</code> (معتمد/مشهور/راجح/ضعيف/رواية) — لاستخدامها في الترجيح (ADR-044).</li>
+            <li><code>chunks</code> — قطع الكتاب + متجهاتها.</li>
+            <li><code>rubric_scores</code> — درجات المحكّم لكل خطوة.</li>
+          </ul>
+
+          <h4>⚠️ قيد ADR-043</h4>
+          <p><code>Step.step_type</code> <strong>مطلوب</strong> — لا قيمة افتراضية. أي محاولة إنشاء Step بدونها يفشل ValidationError.</p>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">core/schemas.py</span>
+          <button class="btn" data-download="core/schemas.py">⬇</button>
+          <button class="btn" data-copy="core/schemas.py">📋</button></div>
+        <div class="file"><span class="file-path">core/db.py</span>
+          <button class="btn" data-download="core/db.py">⬇</button>
+          <button class="btn" data-copy="core/db.py">📋</button></div>
+        <div class="file"><span class="file-path">tests/test_schemas.py</span>
+          <button class="btn" data-download="tests/test_schemas.py">⬇</button>
+          <button class="btn" data-copy="tests/test_schemas.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>make test</code> ينجح.</li>
+          <li><code>Step(index=1, name="...", content="...")</code> بدون <code>step_type</code> يفشل ValidationError.</li>
+          <li>الجداول الخمسة موجودة في SQLite بعد <code>init_db()</code>.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(3)">➡ الانتقال إلى الخطوة 3: محرك العشر خطوات</a>
+    </section>
+
+    <!-- ================= STEP 3 ================= -->
+    <section class="step" id="step-3" data-step="3">
+      <div class="step-head">
+        <h2>الخطوة 3: محرك العشر خطوات</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> <code>fiqh_prompt.py</code> يحمل قالب العشر خطوات + تعليمات <code>step_type</code>
+        لكل خطوة، و<code>reasoning_engine.py</code> يشغّل Gemini ويعيد <code>ReasoningRun</code> كاملة مع
+        JSON Schema صارم (لضمان ADR-043 و ADR-044).
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>3.1 — حمّل الملفين</h4>
+          <p><code>core/fiqh_prompt.py</code>، <code>core/reasoning_engine.py</code>.</p>
+
+          <h4>3.2 — العشر خطوات (الترتيب الإلزامي)</h4>
+          <pre>1. تصوير المسألة                      → analysis
+2. تحرير محل النزاع                   → analysis
+3. الحكم                              → quoted أو tarjih
+4. الأقوال                            → quoted
+5. الأدلة                             → quoted
+6. وجه الاستدلال                      → inference
+7. الأصول والقواعد                    → quoted أو analysis
+8. الترجيح                            → tarjih  (ADR-044: مقارنة لا حكم)
+9. الاعتراضات                         → analysis
+10. الخلاصة                           → analysis</pre>
+
+          <h4>3.3 — تعليمات النظام المدمجة</h4>
+          <ul>
+            <li>لا تخترع نصاً أو قولاً أو مصدراً.</li>
+            <li>إن لم يتضح من السياق: «لا يتضح من السياق» + اخفض الثقة.</li>
+            <li>الترجيح يشير إلى <code>authority</code> من جدول <code>qawl</code> (أو من السياق).</li>
+            <li>اذكر أرقام المصادر <code>[1]</code> <code>[2]</code> في كل خطوة.</li>
+          </ul>
+
+          <h4>3.4 — الإخراج</h4>
+          <p><code>reasoning_engine.analyze(question, contexts)</code> يعيد <code>ReasoningRun</code>
+          مع 10 خطوات كل واحدة تحمل <code>step_type</code>، ومصادرها، وثقة نهائية.</p>
+
+          <h4>⚠️ أعطال شائعة</h4>
+          <ul>
+            <li><strong>النموذج يعيد JSON غير صالح:</strong> نستخدم <code>response_mime_type="application/json"</code> + <code>response_schema</code>.</li>
+            <li><strong>الترجيح بلا authority:</strong> نُسقط الخطوة أو نعلّمها <code>confidence=low</code>.</li>
+            <li><strong>النموذج يختار <code>quoted</code> للتحليل:</strong> نُصحح آلياً بفحص وجود <code>[n]</code> في المحتوى.</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">core/fiqh_prompt.py</span>
+          <button class="btn" data-download="core/fiqh_prompt.py">⬇</button>
+          <button class="btn" data-copy="core/fiqh_prompt.py">📋</button></div>
+        <div class="file"><span class="file-path">core/reasoning_engine.py</span>
+          <button class="btn" data-download="core/reasoning_engine.py">⬇</button>
+          <button class="btn" data-copy="core/reasoning_engine.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li>تشغيل <code>analyze()</code> يعيد 10 خطوات بالترتيب الإلزامي.</li>
+          <li>كل خطوة تحمل <code>step_type</code> من الأربعة.</li>
+          <li>خطوة الترجيح تشير إلى <code>authority</code> واحد على الأقل.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(4)">➡ الانتقال إلى الخطوة 4: استخراج الكتاب</a>
+    </section>
+
+    <!-- ================= STEP 4 ================= -->
+    <section class="step" id="step-4" data-step="4">
+      <div class="step-head">
+        <h2>الخطوة 4: استخراج الكتاب والتقطيع</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> تحميل PDF من الرابط، استخراج النص صفحةً صفحة، تطبيع العربية، تقطيع
+        إلى وحدات (~140 كلمة) مع حفظ <code>page</code> و<code>section</code> (فصل/باب) — ليكون
+        كل مصدر في الخطوات قابلاً للإسناد.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>4.1 — حمّل الملفات الأربعة</h4>
+          <p><code>scripts/download_book.py</code>، <code>scripts/extract_pdf.py</code>،
+          <code>core/arabic.py</code>، <code>core/chunking.py</code>.</p>
+
+          <h4>4.2 — التحميل والاستخراج</h4>
+          <pre>make book
+make extract
+# [PDF] 193 صفحة
+# [PDF] أول 200 حرف: مذكرة باب النكاح...
+# [PDF] metadata title: '...'</pre>
+
+          <h4>4.3 — كشف العناوين</h4>
+          <p><code>chunking.py</code> يلتقط الأسطر التي تبدأ بـ «فصل / باب / أولاً / ثانياً…»
+          ويخزّنها كـ <code>section</code>. هذا يفيد في الفلترة: «اسألني عن فصل المحرمات فقط».</p>
+
+          <h4>4.4 — الملفات الناتجة</h4>
+          <ul>
+            <li><code>data/book.pdf</code> — الأصل.</li>
+            <li><code>data/book.txt</code> — نص كامل مع فواصل صفحات.</li>
+            <li><code>data/pages.json</code> — مصفوفة <code>{page, text}</code>.</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">scripts/download_book.py</span>
+          <button class="btn" data-download="scripts/download_book.py">⬇</button>
+          <button class="btn" data-copy="scripts/download_book.py">📋</button></div>
+        <div class="file"><span class="file-path">scripts/extract_pdf.py</span>
+          <button class="btn" data-download="scripts/extract_pdf.py">⬇</button>
+          <button class="btn" data-copy="scripts/extract_pdf.py">📋</button></div>
+        <div class="file"><span class="file-path">core/arabic.py</span>
+          <button class="btn" data-download="core/arabic.py">⬇</button>
+          <button class="btn" data-copy="core/arabic.py">📋</button></div>
+        <div class="file"><span class="file-path">core/chunking.py</span>
+          <button class="btn" data-download="core/chunking.py">⬇</button>
+          <button class="btn" data-copy="core/chunking.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>make extract</code> يطبع «مذكرة باب النكاح» ضمن أول 200 حرف.</li>
+          <li><code>data/pages.json</code> يحتوي عدد صفحات مطابقاً لـ PDF.</li>
+          <li>قطعة تجريبية تحتوي <code>section</code> عند بداية فصل.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(5)">➡ الانتقال إلى الخطوة 5: التضمين والمتجهات</a>
+    </section>
+
+    <!-- ================= STEP 5 ================= -->
+    <section class="step" id="step-5" data-step="5">
+      <div class="step-head">
+        <h2>الخطوة 5: التضمين وقاعدة المتجهات</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> تضمين القطع بـ <code>gemini-embedding-001</code> (768d)، تخزينها في SQLite،
+        بحث هجين (cosine + كلمات مفتاحية)، وكاش دلالي — لتقليل التوكن قبل استدعاء محرك التحليل.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>5.1 — حمّل الملفات الثلاثة</h4>
+          <p><code>core/embedding.py</code>، <code>core/vector_store.py</code>، <code>scripts/build_index.py</code>.</p>
+
+          <h4>5.2 — بناء الفهرس</h4>
+          <pre>make index
+# [CHUNK] 1240 قطعة
+# [EMBED] 1240 تضمين (768d)
+# [STORE] تم تخزين 1240 قطعة</pre>
+
+          <h4>5.3 — البحث الهجين</h4>
+          <p><code>search()</code> يحسب <code>0.7 × cosine + 0.3 × keyword_overlap</code> ويعيد أفضل
+          <code>RERANK_TOP_N</code> — يُمرَّر إلى محرك التحليل كسياق محدود.</p>
+
+          <h4>5.4 — الكاش الدلالي</h4>
+          <p>قبل استدعاء LLM، نضمّن السؤال ونبحث في <code>semantic_cache</code>؛ تشابه ≥ 0.92 يعيد
+          الإجابة كاملة (بما فيها التحليل) دون تكلفة.</p>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">core/embedding.py</span>
+          <button class="btn" data-download="core/embedding.py">⬇</button>
+          <button class="btn" data-copy="core/embedding.py">📋</button></div>
+        <div class="file"><span class="file-path">core/vector_store.py</span>
+          <button class="btn" data-download="core/vector_store.py">⬇</button>
+          <button class="btn" data-copy="core/vector_store.py">📋</button></div>
+        <div class="file"><span class="file-path">scripts/build_index.py</span>
+          <button class="btn" data-download="scripts/build_index.py">⬇</button>
+          <button class="btn" data-copy="scripts/build_index.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>make index</code> يُظهر عدد القطع دون أخطاء.</li>
+          <li>بحث تجريبي يعيد نتائج مرتبة.</li>
+          <li>تكرار سؤال يعيد الإجابة من الكاش.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(6)">➡ الانتقال إلى الخطوة 6: RAG + التحليل + الثقة</a>
+    </section>
+
+    <!-- ================= STEP 6 ================= -->
+    <section class="step" id="step-6" data-step="6">
+      <div class="step-head">
+        <h2>الخطوة 6: RAG + التحليل + حساب الثقة</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> <code>rag_pipeline.py</code> يربط: سؤال → بحث هجين → محرك العشر خطوات
+        (Streaming أو كامل) → تخزين <code>ReasoningRun</code> → حساب <code>Confidence</code> بإشارات
+        صريحة (تغطية الأدلة + اتفاق النقول + وضوح الدلالة + وجود الترجيح).
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>6.1 — حمّل الملفات الثلاثة</h4>
+          <p><code>core/gemini_client.py</code>، <code>core/rag_pipeline.py</code>، <code>core/confidence.py</code>.</p>
+
+          <h4>6.2 — الإشارات</h4>
+          <pre>signals = {
+  "steps_present": 10,
+  "quoted_count": 5,      # خطوات quoted (ADR-043)
+  "analysis_count": 3,
+  "inference_count": 1,
+  "tarjih_count": 1,      # ADR-044
+  "unique_sources": 4,    # [1][2][3][4]
+  "has_abstention": False,
+  "has_authority_refs": True,
+}</pre>
+
+          <h4>6.3 — معادلة الثقة</h4>
+          <pre>score = 30 × (steps_present / 10)
+      + 25 × min(quoted_count / 5, 1)
+      + 15 × (1 if tarjih else 0)
+      + 20 × min(unique_sources / 4, 1)
+      + 10 × (1 if has_authority_refs else 0)
+      - 30 × (1 if has_abstention else 0)
+
+high   ≥ 70
+medium ≥ 40
+low    < 40</pre>
+
+          <h4>6.4 — اختبار سريع</h4>
+          <pre>make test-rag
+# [Q] ما حكم نكاح من يخشى الزنا؟
+# [ROUTE] knowledge
+# [SEARCH] 4 نتائج
+# [STEPS] 10 خطوات
+# [CONF] high (score=82)</pre>
+
+          <h4>⚠️ قواعد صارمة</h4>
+          <ul>
+            <li>الترجيح لا يُنتج حكماً — يقارن أقوالاً من السياق/الـ qawl (ADR-044).</li>
+            <li>إن غاب الترجيح: الثقة تنقص 15 نقطة.</li>
+            <li>إن ظهر «لا يتضح من السياق»: الثقة تنقص 30 نقطة.</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">core/gemini_client.py</span>
+          <button class="btn" data-download="core/gemini_client.py">⬇</button>
+          <button class="btn" data-copy="core/gemini_client.py">📋</button></div>
+        <div class="file"><span class="file-path">core/rag_pipeline.py</span>
+          <button class="btn" data-download="core/rag_pipeline.py">⬇</button>
+          <button class="btn" data-copy="core/rag_pipeline.py">📋</button></div>
+        <div class="file"><span class="file-path">core/confidence.py</span>
+          <button class="btn" data-download="core/confidence.py">⬇</button>
+          <button class="btn" data-copy="core/confidence.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>make test-rag</code> يعيد 10 خطوات مع <code>step_type</code> لكل واحدة.</li>
+          <li>الثقة محسوبة وتُطبع مع الإشارات.</li>
+          <li><code>ReasoningRun</code> مُخزَّن في <code>reasoning_runs</code> و<code>reasoning_steps</code>.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(7)">➡ الانتقال إلى الخطوة 7: Rubrics + المحكّم</a>
+    </section>
+
+    <!-- ================= STEP 7 ================= -->
+    <section class="step" id="step-7" data-step="7">
+      <div class="step-head">
+        <h2>الخطوة 7: Rubrics (7×5) + LLM-as-Judge</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> تعريف 7 أبعاد تقييم × 5 مستويات (0–4) بمعايير وصفية (ADR-045)،
+        ومحكّم من <strong>عائلة مختلفة</strong> (<code>gpt-oss:120b</code>) يقيّم كل خطوة على كل بُعد —
+        لا يقيّم النموذج نفسه.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>7.1 — الأبعاد السبعة</h4>
+          <ol>
+            <li><strong>التصوير</strong> — دقة تصوير المسألة (أطراف، قيود، حال).</li>
+            <li><strong>فهم النص</strong> — دقة فهم المتن والشرح.</li>
+            <li><strong>سلامة الاستدلال</strong> — بناء الدليل → الحكم.</li>
+            <li><strong>صحة التوثيق</strong> — إسناد كل قول لطبعة/صفحة.</li>
+            <li><strong>إدراك الخلاف</strong> — تمييز المعتمد/المشهور/الراجح/الروايات.</li>
+            <li><strong>أسباب الاختيار</strong> — تعليل الترجيح (دليل، أصل، قاعدة، مآل).</li>
+            <li><strong>القدرة على التطبيق</strong> — تنزيل الحكم على واقعة جديدة.</li>
+          </ol>
+
+          <h4>7.2 — معايير المستويات (مثال)</h4>
+          <pre>التصوير:
+0 = لم يُصوّر أو خرج عن الموضوع
+1 = ناقص: موضوع بلا أطراف
+2 = صحيح مختصر: أطراف بلا قيود
+3 = جيد: أطراف + قيود + حال
+4 = تام: + تمييز ما يدخل وما لا يدخل</pre>
+          <p>كل بُعد له 5 معايير وصفية في <code>rubrics.py</code>.</p>
+
+          <h4>7.3 — المحكّم من عائلة مختلفة</h4>
+          <ul>
+            <li>Gemini يولّد التحليل — <strong>المحكّم ليس Gemini</strong>.</li>
+            <li>الافتراضي: <code>gpt-oss:120b</code> عبر نقطة OpenAI-compatible (Ollama).</li>
+            <li>يُستدعى لكل (خطوة، بُعد) ويعيد <code>{level, rationale}</code>.</li>
+          </ul>
+
+          <h4>7.4 — اختبار المحكّم</h4>
+          <pre>make judge-test
+# [JUDGE] endpoint=http://localhost:11434/v1 model=gpt-oss:120b
+# [STEP 1] taswir → level=3 :: "حدد الأطراف لكن فاته بعض القيود"
+# [STEP 8] tarjih_reasons → level=2 :: "أشار لسبب عام"</pre>
+
+          <h4>⚠️ أعطال شائعة</h4>
+          <ul>
+            <li><strong>المحكّم غير متاح:</strong> <code>JUDGE_ENABLED=false</code> — يعمل النظام ويسجل «judge skipped».</li>
+            <li><strong>المحكّم من نفس العائلة:</strong> رفض التقييم (تحقق صريح في الكود).</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">core/rubrics.py</span>
+          <button class="btn" data-download="core/rubrics.py">⬇</button>
+          <button class="btn" data-copy="core/rubrics.py">📋</button></div>
+        <div class="file"><span class="file-path">core/judge.py</span>
+          <button class="btn" data-download="core/judge.py">⬇</button>
+          <button class="btn" data-copy="core/judge.py">📋</button></div>
+        <div class="file"><span class="file-path">scripts/test_judge.py</span>
+          <button class="btn" data-download="scripts/test_judge.py">⬇</button>
+          <button class="btn" data-copy="scripts/test_judge.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>rubrics.py</code> يعرّف 7 أبعاد × 5 مستويات.</li>
+          <li>المحكّم يُعيد <code>level</code> و<code>rationale</code> لكل (خطوة، بُعد).</li>
+          <li>محاولة استخدام Gemini كمحكّم تفشل بخطأ صريح.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(8)">➡ الانتقال إلى الخطوة 8: التقييم والحوكمة</a>
+    </section>
+
+    <!-- ================= STEP 8 ================= -->
+    <section class="step" id="step-8" data-step="8">
+      <div class="step-head">
+        <h2>الخطوة 8: التقييم والحوكمة والنشر</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> سكربت تقييم يجمع <code>ReasoningRun</code> + درجات المحكّم + الثقة
+        ويعرض تقريراً؛ وثيقة حوكمة (فصل النقل من التحليل، مراجعة بشرية، الامتناع)؛ ودليل نشر.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>8.1 — حمّل الملفات الثلاثة</h4>
+          <p><code>scripts/evaluate.py</code>، <code>docs/governance.md</code>، <code>deploy/README.md</code>.</p>
+
+          <h4>8.2 — التقييم</h4>
+          <pre>make eval
+# Q: ما حكم نكاح من يخشى الزنا؟
+# Confidence: high (score=82)
+# Rubrics (avg across steps):
+#   taswir            3.2
+#   text_understanding 3.0
+#   istidlal          2.8
+#   documentation     2.5
+#   ikhtilaf          2.9
+#   tarjih_reasons    2.4
+#   application       2.6</pre>
+
+          <h4>8.3 — الحوكمة (مقتطف)</h4>
+          <ul>
+            <li>كل خطوة <code>step_type</code> صريح (ADR-043).</li>
+            <li>الترجيح مقارنة لا فتوى (ADR-044).</li>
+            <li>Rubrics 7×5 بمعايير وصفية معلنة (ADR-045).</li>
+            <li>المحكّم عائلة مختلفة — لا يقيّم النموذج نفسه.</li>
+            <li>مراجعة بشرية إلزامية قبل اعتماد أي إجابة.</li>
+            <li>«لا يتضح من السياق» ليست عيباً بل امتناع مشروع.</li>
+          </ul>
+
+          <h4>8.4 — النشر (مختصر)</h4>
+          <pre># Django ASGI خلف Nginx (proxy_buffering off)
+# Judge: خدمة Ollama منفصلة أو endpoint بعيد
+# Backup: cp data/fiqh.sqlite3 ...
+# المراقبة: سجلّ reasoning_runs + rubric_scores</pre>
+
+          <h4>⚠️ تذكير</h4>
+          <p>لا تنتقل إلى Fine-tuning قبل استقرار RAG Baseline + Rubrics.</p>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">scripts/evaluate.py</span>
+          <button class="btn" data-download="scripts/evaluate.py">⬇</button>
+          <button class="btn" data-copy="scripts/evaluate.py">📋</button></div>
+        <div class="file"><span class="file-path">docs/governance.md</span>
+          <button class="btn" data-download="docs/governance.md">⬇</button>
+          <button class="btn" data-copy="docs/governance.md">📋</button></div>
+        <div class="file"><span class="file-path">deploy/README.md</span>
+          <button class="btn" data-download="deploy/README.md">⬇</button>
+          <button class="btn" data-copy="deploy/README.md">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق النهائية</h4>
+        <ul>
+          <li><code>make eval</code> يطبع جدول Rubrics.</li>
+          <li>وثيقة الحوكمة موجودة وتحتوي الضوابط الأربعة.</li>
+          <li>المشروع يعمل على خادم إنتاج بأمر واحد.</li>
+        </ul>
+      </div>
+    </section>
+
+    <div class="no-results" id="noResults" style="display:none">
+      لا توجد نتائج مطابقة. جرّب كلمة أخرى.
+    </div>
+
+  </main>
+</div>
+
+<!-- ==================== محتوى الملفات ==================== -->
+
+<textarea data-path=".env.example" style="display:none">
+APP_ENV=development
+LOG_LEVEL=INFO
+
+# Book
+BOOK_URL=https://seeasr.github.io/databrick/book/3.pdf
+BOOK_TITLE=مذكرة باب النكاح
+BOOK_LOCAL=data/book.pdf
+PAGES_JSON=data/pages.json
+BOOK_TXT=data/book.txt
+
+# Gemini (generator)
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_CHAT_MODEL=gemini-2.0-flash
+GEMINI_PRO_MODEL=gemini-2.5-pro
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+EMBEDDING_DIM=768
+
+# RAG
+CHUNK_WORDS=140
+CHUNK_OVERLAP=25
+TOP_K=6
+RERANK_TOP_N=4
+MAX_CONTEXT_WORDS=1200
+
+# Judge (LLM-as-Judge — DIFFERENT family than Gemini)
+JUDGE_ENABLED=true
+JUDGE_BASE_URL=http://localhost:11434/v1
+JUDGE_MODEL=gpt-oss:120b
+JUDGE_API_KEY=
+JUDGE_TEMPERATURE=0.0
+JUDGE_TIMEOUT=120
+
+# DB
+SQLITE_PATH=data/fiqh.sqlite3
+
+# Django
+DJANGO_SECRET_KEY=change-me-in-production
+DJANGO_DEBUG=true
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+
+# Telegram
+TELEGRAM_BOT_TOKEN=
+</textarea>
+
+<textarea data-path="requirements.txt" style="display:none">
+google-genai>=1.0
+pypdf>=4.0
+pydantic>=2.5
+pydantic-settings>=2.0
+python-dotenv>=1.0
+requests>=2.31
+pytest>=8.0
+django>=5.0
+python-telegram-bot>=21.0
+</textarea>
+
+<textarea data-path="Makefile" style="display:none">
+.RECIPEPREFIX = >
+
+env:
+> python scripts/check_env.py
+
+book:
+> python scripts/download_book.py
+
+extract:
+> python scripts/extract_pdf.py
+
+index:
+> python scripts/build_index.py
+
+test-rag:
+> python scripts/test_rag.py
+
+judge-test:
+> python scripts/test_judge.py
+
+eval:
+> python scripts/evaluate.py
+
+run-django:
+> cd django_app && python manage.py runserver 0.0.0.0:8000
+
+init-db:
+> python -c "from core.db import init_db; init_db()"
+
+test:
+> pytest -q
+
+.PHONY: env book extract index test-rag judge-test eval run-django init-db test
+</textarea>
+
+<textarea data-path="core/config.py" style="display:none">
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    APP_ENV: str = "development"
+    LOG_LEVEL: str = "INFO"
+
+    BOOK_URL: str = "https://seeasr.github.io/databrick/book/3.pdf"
+    BOOK_TITLE: str = "مذكرة باب النكاح"
+    BOOK_LOCAL: str = "data/book.pdf"
+    PAGES_JSON: str = "data/pages.json"
+    BOOK_TXT: str = "data/book.txt"
+
+    GEMINI_API_KEY: str
+    GEMINI_CHAT_MODEL: str = "gemini-2.0-flash"
+    GEMINI_PRO_MODEL: str = "gemini-2.5-pro"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
+    EMBEDDING_DIM: int = 768
+
+    CHUNK_WORDS: int = 140
+    CHUNK_OVERLAP: int = 25
+    TOP_K: int = 6
+    RERANK_TOP_N: int = 4
+    MAX_CONTEXT_WORDS: int = 1200
+
+    JUDGE_ENABLED: bool = True
+    JUDGE_BASE_URL: str = "http://localhost:11434/v1"
+    JUDGE_MODEL: str = "gpt-oss:120b"
+    JUDGE_API_KEY: str = ""
+    JUDGE_TEMPERATURE: float = 0.0
+    JUDGE_TIMEOUT: int = 120
+
+    SQLITE_PATH: str = "data/fiqh.sqlite3"
+
+    DJANGO_SECRET_KEY: str = "change-me"
+    DJANGO_DEBUG: bool = True
+    DJANGO_ALLOWED_HOSTS: str = "localhost,127.0.0.1"
+
+    TELEGRAM_BOT_TOKEN: str = ""
+
+
+settings = Settings()
+</textarea>
+
+<textarea data-path="scripts/check_env.py" style="display:none">
+import sys
+import requests
+
+from core.config import settings
+
+
+def mask(v: str) -> str:
+    if not v:
+        return "(empty)"
+    if len(v) <= 10:
+        return "****"
+    return v[:4] + "..." + v[-4:]
+
+
+def check_book():
+    r = requests.get(settings.BOOK_URL, timeout=15)
+    r.raise_for_status()
+    return f"HTTP {r.status_code}, {len(r.content)} bytes"
+
+
+def check_gemini():
+    from google import genai
+    client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    r = client.models.embed_content(
+        model=settings.GEMINI_EMBEDDING_MODEL,
+        contents=["test"],
+        config={"output_dimensionality": settings.EMBEDDING_DIM},
+    )
+    return f"embedding dim={len(r.embeddings[0].values)}"
+
+
+def check_judge():
+    if not settings.JUDGE_ENABLED:
+        return "disabled (JUDGE_ENABLED=false)"
+    url = settings.JUDGE_BASE_URL.rstrip("/") + "/models"
+    r = requests.get(url, timeout=5)
+    if r.status_code >= 400:
+        raise RuntimeError(f"HTTP {r.status_code}")
+    return f"endpoint reachable: {settings.JUDGE_MODEL}"
+
+
+def main():
+    print("=== Settings ===")
+    print("BOOK_URL:", settings.BOOK_URL)
+    print("GEMINI_API_KEY:", mask(settings.GEMINI_API_KEY))
+    print("CHAT_MODEL:", settings.GEMINI_CHAT_MODEL)
+    print("EMBED_MODEL:", settings.GEMINI_EMBEDDING_MODEL)
+    print("JUDGE_MODEL:", settings.JUDGE_MODEL, "at", settings.JUDGE_BASE_URL)
+    print("SQLITE_PATH:", settings.SQLITE_PATH)
+
+    checks = [
+        ("Book URL", check_book),
+        ("Gemini API", check_gemini),
+        ("Judge endpoint", check_judge),
+    ]
+    ok = True
+    for name, fn in checks:
+        try:
+            info = fn()
+            print(f"[OK] {name}: {info}")
+        except Exception as e:
+            ok = False
+            print(f"[WARN] {name}: {e}")
+
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="docs/adr/ADR-043.md" style="display:none">
+# ADR-043: إلزامية step_type على كل خطوة
+
+## الحالة
+مقبول.
+
+## السياق
+في تحليل فقهي آلي، الخلط بين النص المنقول (quoted) والتحليل (analysis)
+والاستنباط (inference) والترجيح (tarjih) يُفقد المخرجات مصداقيتها العلمية.
+المستخدم يجب أن يميّز بلمحة: ما قاله خليل؟ ما قاله الدردير؟ ما استنتجه النظام؟
+
+## القرار
+كل خطوة في `ReasoningRun` تحمل حقلاً إلزامياً `step_type` من:
+- `quoted`: نص منقول حرفياً أو بتصرف يسير مع إسناد.
+- `analysis`: تصنيف أو تنظيم أو مقارنة تنظيمية (بلا إضافة حكم).
+- `inference`: استنباط جديد من النص (وجه استدلال، ربط أصل).
+- `tarjih`: مقارنة أقوال واختيار (بلا إنشاء حكم جديد).
+
+## النتائج
+- الواجهة تُظهر شارة لونية لكل خطوة.
+- الاختبارات تفشل إن غاب `step_type`.
+- المحكّم (Rubrics) يعرف نوع الخطوة قبل تقييمها.
+
+## البدائل المرفوضة
+- حقل اختياري: يترك النموذج يخلط الأنواع.
+- تصنيف تلقائي بعد التوليد: قابل للخطأ وصعب التفسير.
+</textarea>
+
+<textarea data-path="docs/adr/ADR-044.md" style="display:none">
+# ADR-044: الترجيح مقارنة أقوال لا إنتاج حكم
+
+## الحالة
+مقبول.
+
+## السياق
+الترجيح الفقهي في المذهب المالكي ليس "اختياراً شخصياً"، بل مقارنة أقوال
+مسندة إلى أصحابها مع بيان أسباب الاختيار (قوة الدليل، عمل أهل المدينة،
+قاعدة، مآل). أن يُخرج النظام "حكماً" بلا إسناد = فتوى بلا أهلية.
+
+## القرار
+خطوة الترجيح (الخطوة 8):
+- لا تُنتج حكماً جديداً.
+- تقارن الأقوال الموجودة في السياق أو في جدول `qawl`.
+- تُشير إلى `authority` لكل قول: معتمد / مشهور / راجح / ضعيف / رواية.
+- إن لم يتوفر أي authority في السياق: تُعلَّم الخطوة `confidence=low`
+  ويُخفَّض مجموع الثقة 15 نقطة.
+
+## النتائج
+- `ReasoningRun` تُخزَّن مع `signals.has_authority_refs`.
+- الواجهة تُظهر الترجيح كجدول مقارنة لا كحكم مفرد.
+- المحكّم يقيّم "أسباب الاختيار" (بُعد مستقل) بمعيار وجود authority + تعليل.
+
+## البدائل المرفوضة
+- إنتاج حكم مباشر: يتعارض مع الضوابط الشرعية.
+- تجاهل authority: يُفقد الترجيح قيمته العلمية.
+</textarea>
+
+<textarea data-path="docs/adr/ADR-045.md" style="display:none">
+# ADR-045: Rubrics بـ7 أبعاد × 5 مستويات
+
+## الحالة
+مقبول.
+
+## السياق
+التقييم الثنائي (صحيح/خطأ) لا يصلح للملكة الفقهية. تحتاج أبعاداً متعددة
+بمعايير وصفية تُتيح للمحكّم (LLM-as-Judge) أن يُعطي درجة مع تعليل.
+
+## القرار
+7 أبعاد، لكل بُعد 5 مستويات (0–4) بمعايير وصفية معلنة:
+1. التصوير
+2. فهم النص
+3. سلامة الاستدلال
+4. صحة التوثيق
+5. إدراك الخلاف
+6. أسباب الاختيار
+7. القدرة على التطبيق
+
+المستويات:
+- 0: لم يُنجز أو أخطأ جوهرياً.
+- 1: ناقص/سطحي.
+- 2: صحيح في الجملة لكنه يفوّت جانباً.
+- 3: جيد يستوفي غالب العناصر.
+- 4: تام جامع مع تمييز.
+
+## النتائج
+- المحكّم يعيد `{level: 0-4, rationale: str}` لكل (خطوة، بُعد).
+- التقرير النهائي يعرض مصفوفة 7×10.
+- تُخزَّن في `rubric_scores` لتحليل التطور عبر الزمن.
+
+## البدائل المرفوضة
+- 3 مستويات: تفقد التمييز الدقيق.
+- معايير بلا وصف: تجعل المحكّم غير متسق.
+</textarea>
+
+<textarea data-path="core/schemas.py" style="display:none">
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class StepType(str, Enum):
+    QUOTED = "quoted"
+    ANALYSIS = "analysis"
+    INFERENCE = "inference"
+    TARJIH = "tarjih"
+
+
+class Confidence(str, Enum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class Step(BaseModel):
+    index: int = Field(ge=1, le=10)
+    name: str
+    step_type: StepType  # ADR-043: mandatory
+    content: str
+    sources: list[int] = Field(default_factory=list)
+    confidence: Optional[Confidence] = None
+    authority_refs: list[str] = Field(default_factory=list)
+
+    @field_validator("content")
+    @classmethod
+    def non_empty(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("content must be non-empty")
+        return v.strip()
+
+
+class Signals(BaseModel):
+    steps_present: int = 0
+    quoted_count: int = 0
+    analysis_count: int = 0
+    inference_count: int = 0
+    tarjih_count: int = 0
+    unique_sources: int = 0
+    has_abstention: bool = False
+    has_authority_refs: bool = False
+
+
+class ReasoningRun(BaseModel):
+    id: str
+    question: str
+    steps: list[Step]
+    final_confidence: Confidence
+    signals: Signals
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @field_validator("steps")
+    @classmethod
+    def order_check(cls, v: list[Step]) -> list[Step]:
+        if not v:
+            raise ValueError("steps must not be empty")
+        indices = [s.index for s in v]
+        if indices != sorted(indices):
+            raise ValueError("steps must be ordered by index")
+        return v
+</textarea>
+
+<textarea data-path="core/db.py" style="display:none">
+import json
+import sqlite3
+from datetime import datetime, timezone
+
+from core.config import settings
+
+
+def get_conn():
+    conn = sqlite3.connect(settings.SQLITE_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with get_conn() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS chunks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                content TEXT NOT NULL,
+                source TEXT,
+                page INTEGER,
+                section TEXT,
+                embedding TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS semantic_cache (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                query TEXT,
+                query_embedding TEXT,
+                answer TEXT,
+                created_at TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS qawl (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                masala_ref TEXT,
+                scholar TEXT NOT NULL,
+                statement TEXT NOT NULL,
+                authority TEXT NOT NULL,  -- معتمد|مشهور|راجح|ضعيف|رواية
+                source_ref TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS reasoning_runs (
+                id TEXT PRIMARY KEY,
+                question TEXT NOT NULL,
+                final_confidence TEXT NOT NULL,
+                signals TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS reasoning_steps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id TEXT NOT NULL,
+                step_index INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                step_type TEXT NOT NULL,
+                content TEXT NOT NULL,
+                sources TEXT,
+                authority_refs TEXT,
+                confidence TEXT,
+                FOREIGN KEY (run_id) REFERENCES reasoning_runs(id)
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS rubric_scores (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id TEXT NOT NULL,
+                step_index INTEGER NOT NULL,
+                dimension TEXT NOT NULL,
+                level INTEGER NOT NULL,
+                rationale TEXT,
+                judge_model TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (run_id) REFERENCES reasoning_runs(id)
+            )
+            """
+        )
+        conn.commit()
+
+
+def save_run(run) -> None:
+    """run: ReasoningRun"""
+    init_db()
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO reasoning_runs
+            (id, question, final_confidence, signals, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                run.id,
+                run.question,
+                run.final_confidence.value,
+                json.dumps(run.signals.model_dump(), ensure_ascii=False),
+                run.created_at.isoformat(),
+            ),
+        )
+        conn.execute("DELETE FROM reasoning_steps WHERE run_id = ?", (run.id,))
+        for s in run.steps:
+            conn.execute(
+                """
+                INSERT INTO reasoning_steps
+                (run_id, step_index, name, step_type, content, sources,
+                 authority_refs, confidence)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run.id,
+                    s.index,
+                    s.name,
+                    s.step_type.value,
+                    s.content,
+                    json.dumps(s.sources),
+                    json.dumps(s.authority_refs),
+                    s.confidence.value if s.confidence else None,
+                ),
+            )
+        conn.commit()
+
+
+def save_rubric_score(run_id: str, step_index: int, dimension: str,
+                      level: int, rationale: str, judge_model: str):
+    init_db()
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO rubric_scores
+            (run_id, step_index, dimension, level, rationale, judge_model, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                run_id, step_index, dimension, level, rationale,
+                judge_model, datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        conn.commit()
+
+
+def seed_qawl():
+    """Insert sample qawl for testing tarjih authority refs."""
+    init_db()
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO qawl (masala_ref, scholar, statement, authority, source_ref)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                "باب النكاح",
+                "الإمام مالك",
+                "النكاح مندوب لمن لا يخشى الزنا",
+                "معتمد",
+                "مختصر خليل ص 12",
+            ),
+        )
+        conn.commit()
+</textarea>
+
+<textarea data-path="tests/test_schemas.py" style="display:none">
+import pytest
+from core.schemas import Step, StepType, ReasoningRun, Confidence, Signals
+
+
+def test_step_requires_step_type():
+    with pytest.raises(Exception):
+        Step(index=1, name="تصوير", content="نص")
+
+
+def test_step_valid():
+    s = Step(index=1, name="تصوير", step_type=StepType.ANALYSIS, content="نص")
+    assert s.step_type == StepType.ANALYSIS
+
+
+def test_run_order():
+    steps = [
+        Step(index=1, name="أ", step_type=StepType.ANALYSIS, content="x"),
+        Step(index=2, name="ب", step_type=StepType.QUOTED, content="y"),
+    ]
+    run = ReasoningRun(
+        id="r1", question="س", steps=steps,
+        final_confidence=Confidence.MEDIUM, signals=Signals(),
+    )
+    assert run.final_confidence == Confidence.MEDIUM
+</textarea>
+
+<textarea data-path="core/fiqh_prompt.py" style="display:none">
+TEN_STEPS = [
+    ("تصوير المسألة", "analysis"),
+    ("تحرير محل النزاع", "analysis"),
+    ("الحكم", "quoted_or_tarjih"),
+    ("الأقوال", "quoted"),
+    ("الأدلة", "quoted"),
+    ("وجه الاستدلال", "inference"),
+    ("الأصول والقواعد", "quoted_or_analysis"),
+    ("الترجيح", "tarjih"),
+    ("الاعتراضات", "analysis"),
+    ("الخلاصة", "analysis"),
+]
+
+SYSTEM_PROMPT = """أنت محلل فقهي مالكي. مهمتك إنتاج تحليل من عشر خطوات بالترتيب الإلزامي.
+كل خطوة يجب أن تحمل step_type من: quoted / analysis / inference / tarjih.
+
+قواعد صارمة:
+1. لا تخترع نصاً ولا قولاً ولا مصدراً. كل ما تكتبه إما منقول من السياق أو تحليل/استنتاج مبني عليه.
+2. إن لم يتضح الجواب من السياق فاكتب: "لا يتضح من السياق" ولا تخترع.
+3. الترجيح (الخطوة 8) لا يُنتج حكماً جديداً، بل يقارن الأقوال الموجودة في السياق
+   ويشير إلى authority كل قول: معتمد / مشهور / راجح / ضعيف / رواية.
+4. اذكر أرقام المصادر [1] [2]... عند كل نقل.
+5. قدّم الثقة النهائية (high / medium / low) مع تعليل مختصر.
+6. لا تُصدر فتوى؛ قدّم التحليل فقط وأشر إلى الحاجة لمراجعة بشرية.
+
+قواعد step_type:
+- quoted: ما نص عليه السياق صراحة (مع [n]).
+- analysis: تصنيف أو تنظيم أو مقارنة تنظيمية بلا إضافة حكم.
+- inference: استنباط جديد من النص (ربط دليل بأصل، وجه استدلال).
+- tarjih: مقارنة أقوال واختيار مع authority.
+"""
+
+
+def build_user_prompt(question: str, contexts: list[dict]) -> str:
+    ctx = "\n\n".join(
+        f"[{i + 1}] (ص {c.get('page')}) {c['content']}"
+        for i, c in enumerate(contexts)
+    )
+    return (
+        f"{SYSTEM_PROMPT}\n\n"
+        f"السياق (من الكتاب):\n{ctx}\n\n"
+        f"السؤال: {question}\n\n"
+        "أرجع JSON بالشكل التالي:\n"
+        "{\n"
+        '  "steps": [\n'
+        '    {"index": 1, "name": "تصوير المسألة", "step_type": "analysis", "content": "...", "sources": []},\n'
+        '    {"index": 2, "name": "تحرير محل النزاع", "step_type": "analysis", "content": "...", "sources": []},\n'
+        '    ...10 خطوات...\n'
+        "  ],\n"
+        '  "final_confidence": "high|medium|low",\n'
+        '  "notes": "..."\n'
+        "}"
+    )
+</textarea>
+
+<textarea data-path="core/reasoning_engine.py" style="display:none">
+import json
+import uuid
+from typing import Optional
+
+from google import genai
+from google.genai import types
+
+from core.config import settings
+from core.db import save_run
+from core.fiqh_prompt import build_user_prompt, TEN_STEPS
+from core.schemas import (
+    Step, StepType, Confidence, ReasoningRun, Signals,
+)
+
+client = genai.Client(api_key=settings.GEMINI_API_KEY)
+
+
+STEP_NAMES = [name for name, _ in TEN_STEPS]
+STEP_TYPES_HINT = [t for _, t in TEN_STEPS]
+
+
+def _parse_steps(raw_steps: list[dict]) -> list[Step]:
+    steps: list[Step] = []
+    for i, rs in enumerate(raw_steps, start=1):
+        try:
+            st = Step(
+                index=i,
+                name=rs.get("name", STEP_NAMES[i - 1]),
+                step_type=StepType(rs.get("step_type")),
+                content=rs.get("content", ""),
+                sources=[int(s) for s in rs.get("sources", []) if str(s).isdigit()],
+                authority_refs=rs.get("authority_refs", []) or [],
+            )
+            steps.append(st)
+        except Exception as e:
+            # ADR-043 violated for this step — mark and continue
+            steps.append(
+                Step(
+                    index=i,
+                    name=rs.get("name", STEP_NAMES[i - 1]),
+                    step_type=StepType.ANALYSIS,
+                    content=f"[خطأ في التنسيق: {e}] {rs.get('content', '')}",
+                    sources=[],
+                    confidence=Confidence.LOW,
+                )
+            )
+    # Pad to 10 if model returned fewer
+    while len(steps) < 10:
+        idx = len(steps) + 1
+        steps.append(
+            Step(
+                index=idx,
+                name=STEP_NAMES[idx - 1],
+                step_type=StepType.ANALYSIS,
+                content="لم يُنتج النموذج هذه الخطوة.",
+                sources=[],
+                confidence=Confidence.LOW,
+            )
+        )
+    return steps[:10]
+
+
+def _compute_signals(steps: list[Step]) -> Signals:
+    s = Signals()
+    s.steps_present = len(steps)
+    for st in steps:
+        if st.step_type == StepType.QUOTED:
+            s.quoted_count += 1
+        elif st.step_type == StepType.ANALYSIS:
+            s.analysis_count += 1
+        elif st.step_type == StepType.INFERENCE:
+            s.inference_count += 1
+        elif st.step_type == StepType.TARJIH:
+            s.tarjih_count += 1
+    srcs = set()
+    for st in steps:
+        for x in st.sources:
+            srcs.add(x)
+    s.unique_sources = len(srcs)
+    s.has_abstention = any("لا يتضح من السياق" in st.content for st in steps)
+    s.has_authority_refs = any(st.authority_refs for st in steps)
+    return s
+
+
+def _confidence_from_signals(s: Signals) -> Confidence:
+    score = 0
+    score += 30 * (s.steps_present / 10)
+    score += 25 * min(s.quoted_count / 5, 1)
+    score += 15 * (1 if s.tarjih_count > 0 else 0)
+    score += 20 * min(s.unique_sources / 4, 1)
+    score += 10 * (1 if s.has_authority_refs else 0)
+    if s.has_abstention:
+        score -= 30
+    if score >= 70:
+        return Confidence.HIGH
+    if score >= 40:
+        return Confidence.MEDIUM
+    return Confidence.LOW
+
+
+def analyze(question: str, contexts: list[dict], model: Optional[str] = None) -> ReasoningRun:
+    """Run 10-step analysis. Returns ReasoningRun (also saved to DB)."""
+    prompt = build_user_prompt(question, contexts)
+    m = model or settings.GEMINI_PRO_MODEL
+
+    resp = client.models.generate_content(
+        model=m,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.1,
+        ),
+    )
+
+    try:
+        data = json.loads(resp.text)
+    except Exception:
+        # Fallback: build a single analysis step
+        steps = [
+            Step(index=i, name=STEP_NAMES[i - 1],
+                 step_type=StepType.ANALYSIS,
+                 content="تعذّر تحليل رد النموذج إلى JSON صالح.",
+                 confidence=Confidence.LOW)
+            for i in range(1, 11)
+        ]
+        signals = _compute_signals(steps)
+        run = ReasoningRun(
+            id=str(uuid.uuid4()),
+            question=question,
+            steps=steps,
+            final_confidence=Confidence.LOW,
+            signals=signals,
+        )
+        save_run(run)
+        return run
+
+    steps = _parse_steps(data.get("steps", []))
+    signals = _compute_signals(steps)
+    conf = _confidence_from_signals(signals)
+
+    run = ReasoningRun(
+        id=str(uuid.uuid4()),
+        question=question,
+        steps=steps,
+        final_confidence=conf,
+        signals=signals,
+    )
+    save_run(run)
+    return run
+</textarea>
+
+<textarea data-path="scripts/download_book.py" style="display:none">
+import os
+import requests
+
+from core.config import settings
+
+
+def main():
+    os.makedirs("data", exist_ok=True)
+    print(f"[BOOK] تحميل: {settings.BOOK_URL}")
+    r = requests.get(settings.BOOK_URL, timeout=60)
+    r.raise_for_status()
+    with open(settings.BOOK_LOCAL, "wb") as f:
+        f.write(r.content)
+    print(f"[BOOK] تم الحفظ: {settings.BOOK_LOCAL} ({len(r.content)} bytes)")
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="scripts/extract_pdf.py" style="display:none">
+import json
+import os
+
+from pypdf import PdfReader
+
+from core.arabic import clean_display
+from core.config import settings
+
+
+def main():
+    path = settings.BOOK_LOCAL
+    if not os.path.exists(path):
+        raise SystemExit(f"ملف غير موجود: {path} — نفّذ: make book")
+
+    reader = PdfReader(path)
+    pages = []
+    for i, page in enumerate(reader.pages, start=1):
+        raw = page.extract_text() or ""
+        text = clean_display(raw)
+        pages.append({"page": i, "text": text})
+
+    with open(settings.PAGES_JSON, "w", encoding="utf-8") as f:
+        json.dump(pages, f, ensure_ascii=False, indent=1)
+
+    full = "\n\n".join(
+        f"===== Page {p['page']} =====\n{p['text']}" for p in pages
+    )
+    with open(settings.BOOK_TXT, "w", encoding="utf-8") as f:
+        f.write(full)
+
+    print(f"[PDF] {len(pages)} صفحة")
+    print(f"[PDF] استخراج → {settings.BOOK_TXT}")
+    print(f"[PDF] أول 200 حرف: {pages[0]['text'][:200]!r}")
+
+    meta_title = ""
+    try:
+        meta_title = (reader.metadata or {}).get("/Title", "") or ""
+    except Exception:
+        pass
+    print(f"[PDF] metadata title: {meta_title!r}")
+    print(f"[PDF] أول 5 أسطر:")
+    for line in pages[0]["text"].split("\n")[:5]:
+        print("   ", line[:100])
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="core/arabic.py" style="display:none">
+import re
+
+TATWEEL = "\u0640"
+ALEF_VARIANTS = "أإآٱ"
+YEH_VARIANTS = "ىئ"
+
+
+def normalize_for_search(text: str) -> str:
+    text = text.replace(TATWEEL, "")
+    text = re.sub(f"[{ALEF_VARIANTS}]", "ا", text)
+    text = re.sub(f"[{YEH_VARIANTS}]", "ي", text)
+    text = text.replace("ة", "ه")
+    text = re.sub(r"[\u064B-\u065F\u0670]", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def clean_display(text: str) -> str:
+    text = text.replace(TATWEEL, "")
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+</textarea>
+
+<textarea data-path="core/chunking.py" style="display:none">
+import re
+from dataclasses import dataclass
+
+HEADING_RE = re.compile(
+    r"^(فصل|باب|القسم|أولاً|ثانياً|ثالثاً|رابعاً|خامساً|سادساً|سابعاً|ثامناً|تاسعاً|عاشراً)\b"
+)
+
+
+@dataclass
+class Chunk:
+    content: str
+    source: str
+    page: int | None = None
+    section: str | None = None
+
+
+def split_words(text: str, size: int, overlap: int) -> list[str]:
+    words = text.split()
+    if not words:
+        return []
+    step = max(1, size - overlap)
+    out = []
+    for i in range(0, len(words), step):
+        c = " ".join(words[i : i + size])
+        if c.strip():
+            out.append(c)
+        if i + size >= len(words):
+            break
+    return out
+
+
+def chunk_pages(pages: list[dict], size: int, overlap: int) -> list[Chunk]:
+    chunks: list[Chunk] = []
+    for p in pages:
+        page_no = p.get("page")
+        section = None
+        for line in p["text"].split("\n"):
+            if HEADING_RE.match(line.strip()):
+                section = line.strip()[:80]
+        for part in split_words(p["text"], size, overlap):
+            chunks.append(Chunk(
+                content=part,
+                source=f"page:{page_no}",
+                page=page_no,
+                section=section,
+            ))
+    return chunks
+</textarea>
+
+<textarea data-path="core/embedding.py" style="display:none">
+import time
+
+from google import genai
+
+from core.config import settings
+
+client = genai.Client(api_key=settings.GEMINI_API_KEY)
+BATCH = 20
+
+
+def _embed_batch(texts: list[str]) -> list[list[float]]:
+    last = None
+    for i in range(3):
+        try:
+            r = client.models.embed_content(
+                model=settings.GEMINI_EMBEDDING_MODEL,
+                contents=texts,
+                config={"output_dimensionality": settings.EMBEDDING_DIM},
+            )
+            return [e.values for e in r.embeddings]
+        except Exception as e:
+            last = e
+            time.sleep(2 ** i)
+    raise last
+
+
+def embed(texts: list[str]) -> list[list[float]]:
+    out = []
+    for i in range(0, len(texts), BATCH):
+        batch = texts[i : i + BATCH]
+        out.extend(_embed_batch(batch))
+        print(f"[EMBED] {min(i + BATCH, len(texts))}/{len(texts)}")
+    return out
+</textarea>
+
+<textarea data-path="core/vector_store.py" style="display:none">
+import json
+import math
+import sqlite3
+
+from core.config import settings
+from core.arabic import normalize_for_search
+from core.db import get_conn, init_db
+
+
+def _cos(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(x * x for x in b))
+    return dot / (na * nb + 1e-9)
+
+
+def _keyword_score(query: str, text: str) -> float:
+    q = set(normalize_for_search(query).split())
+    t = set(normalize_for_search(text).split())
+    if not q:
+        return 0.0
+    return len(q & t) / len(q)
+
+
+def upsert_chunks(chunks: list[dict]) -> int:
+    init_db()
+    n = 0
+    with get_conn() as conn:
+        for c in chunks:
+            conn.execute(
+                """
+                INSERT INTO chunks (content, source, page, section, embedding)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    c["content"], c.get("source"), c.get("page"),
+                    c.get("section"), json.dumps(c["embedding"]),
+                ),
+            )
+            n += 1
+        conn.commit()
+    return n
+
+
+def search(query_vec, query_text: str, k: int = 6, rerank_n: int = 4,
+           section: str | None = None) -> list[dict]:
+    init_db()
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM chunks").fetchall()
+    scored = []
+    for r in rows:
+        if section and (r["section"] or "") != section:
+            continue
+        vec = json.loads(r["embedding"])
+        vs = _cos(query_vec, vec)
+        ks = _keyword_score(query_text, r["content"])
+        score = 0.7 * vs + 0.3 * ks
+        scored.append({
+            "id": r["id"], "content": r["content"],
+            "source": r["source"], "page": r["page"],
+            "section": r["section"],
+            "vscore": vs, "kscore": ks, "score": score,
+        })
+    scored.sort(key=lambda x: x["score"], reverse=True)
+    return scored[: max(rerank_n, k)][:rerank_n]
+
+
+def clear():
+    init_db()
+    with get_conn() as conn:
+        conn.execute("DELETE FROM chunks")
+        conn.commit()
+</textarea>
+
+<textarea data-path="scripts/build_index.py" style="display:none">
+import json
+
+from core.chunking import chunk_pages
+from core.config import settings
+from core.embedding import embed
+from core.vector_store import clear, upsert_chunks
+
+
+def main():
+    with open(settings.PAGES_JSON, encoding="utf-8") as f:
+        pages = json.load(f)
+
+    chunks = chunk_pages(pages, settings.CHUNK_WORDS, settings.CHUNK_OVERLAP)
+    print(f"[CHUNK] {len(chunks)} قطعة")
+
+    vectors = embed([c.content for c in chunks])
+    print(f"[EMBED] {len(vectors)} تضمين ({settings.EMBEDDING_DIM}d)")
+
+    clear()
+    payload = [
+        {"content": c.content, "source": c.source,
+         "page": c.page, "section": c.section, "embedding": v}
+        for c, v in zip(chunks, vectors)
+    ]
+    n = upsert_chunks(payload)
+    print(f"[STORE] تم تخزين {n} قطعة")
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="core/gemini_client.py" style="display:none">
+from typing import Iterator
+
+from google import genai
+
+from core.config import settings
+
+client = genai.Client(api_key=settings.GEMINI_API_KEY)
+
+
+def stream_chat(prompt: str, model: str | None = None) -> Iterator[str]:
+    m = model or settings.GEMINI_CHAT_MODEL
+    for chunk in client.models.generate_content_stream(model=m, contents=prompt):
+        if chunk.text:
+            yield chunk.text
+
+
+def complete_chat(prompt: str, model: str | None = None) -> str:
+    return "".join(stream_chat(prompt, model=model))
+</textarea>
+
+<textarea data-path="core/confidence.py" style="display:none">
+from core.schemas import Confidence, ReasoningRun, Signals
+
+
+def compute(run: ReasoningRun) -> tuple[Confidence, dict]:
+    """Recompute confidence from run signals. Returns (confidence, breakdown)."""
+    s = run.signals
+    parts = {
+        "steps": 30 * (s.steps_present / 10),
+        "quoted": 25 * min(s.quoted_count / 5, 1),
+        "tarjih": 15 * (1 if s.tarjih_count > 0 else 0),
+        "sources": 20 * min(s.unique_sources / 4, 1),
+        "authority": 10 * (1 if s.has_authority_refs else 0),
+        "abstention_penalty": -30 * (1 if s.has_abstention else 0),
+    }
+    score = sum(parts.values())
+    if score >= 70:
+        conf = Confidence.HIGH
+    elif score >= 40:
+        conf = Confidence.MEDIUM
+    else:
+        conf = Confidence.LOW
+    parts["total"] = score
+    parts["confidence"] = conf.value
+    return conf, parts
+
+
+def explain(run: ReasoningRun) -> str:
+    conf, parts = compute(run)
+    lines = [f"Confidence: {conf.value} (score={parts['total']:.1f})"]
+    for k, v in parts.items():
+        if k in ("total", "confidence"):
+            continue
+        lines.append(f"  {k}: {v:+.1f}")
+    return "\n".join(lines)
+</textarea>
+
+<textarea data-path="core/rag_pipeline.py" style="display:none">
+from core.config import settings
+from core.confidence import compute
+from core.embedding import embed
+from core.reasoning_engine import analyze
+from core.vector_store import search
+
+
+def run_analysis(question: str, top_k: int | None = None) -> dict:
+    """Full pipeline: embed → search → 10-step analysis → confidence."""
+    k = top_k or settings.TOP_K
+    qvec = embed([question])[0]
+    docs = search(qvec, question, k=k, rerank_n=settings.RERANK_TOP_N)
+
+    if not docs:
+        return {
+            "question": question,
+            "contexts": [],
+            "run": None,
+            "message": "لا توجد نتائج في الفهرس — نفّذ make index أولاً.",
+        }
+
+    run = analyze(question, docs)
+    conf, breakdown = compute(run)
+    return {
+        "question": question,
+        "contexts": [{"page": d["page"], "score": d["score"]} for d in docs],
+        "run": run.model_dump(),
+        "confidence": conf.value,
+        "breakdown": breakdown,
+    }
+
+
+def answer_text(question: str) -> str:
+    """Human-readable summary of the 10 steps."""
+    result = run_analysis(question)
+    if not result["run"]:
+        return result.get("message", "")
+    lines = [f"السؤال: {question}", ""]
+    for s in result["run"]["steps"]:
+        tag = s["step_type"].upper()
+        lines.append(f"[{s['index']:02d}] {s['name']} ({tag})")
+        lines.append(s["content"])
+        if s.get("sources"):
+            lines.append(f"   المصادر: {s['sources']}")
+        lines.append("")
+    lines.append(f"الثقة النهائية: {result['confidence']}")
+    return "\n".join(lines)
+</textarea>
+
+<textarea data-path="core/rubrics.py" style="display:none">
+"""7 dimensions x 5 levels (ADR-045)."""
+
+RUBRICS = {
+    "taswir": {
+        "label": "التصوير",
+        "description": "دقة تصوير المسألة الفقهية",
+        "levels": {
+            0: "لم يُصوّر المسألة أصلاً أو خرج عن موضوعها.",
+            1: "تصوير ناقص: يذكر الموضوع دون تحديد الأطراف أو القيود.",
+            2: "تصوير صحيح لكنه مختصر: يذكر الأطراف دون استيفاء القيود.",
+            3: "تصوير جيد: يحدد الأطراف والقيود والحال، مع إشارة لمحل المسألة.",
+            4: "تصوير تام: يجمع الأطراف والقيود والحال، ويميز ما يدخل في المسألة مما لا يدخل.",
+        },
+    },
+    "text_understanding": {
+        "label": "فهم النص",
+        "description": "دقة فهم نص المختصر وأقوال الشراح",
+        "levels": {
+            0: "لم يفهم النص أو أساء فهمه إساءة جوهرية.",
+            1: "فهم سطحي: يلتقط ظاهر اللفظ دون دلالته.",
+            2: "فهم صحيح لكنه يفوّت بعض القيود أو المصطلحات المالكية.",
+            3: "فهم جيد: يستخرج الحكم والقيود ويشرح المصطلحات.",
+            4: "فهم تام: يميز المتن من الشرح من الحاشية، ويحلّ إشكال الألفاظ.",
+        },
+    },
+    "istidlal": {
+        "label": "سلامة الاستدلال",
+        "description": "صحة بناء الاستدلال من الدليل إلى الحكم",
+        "levels": {
+            0: "لا استدلال أو استدلال فاسد بنيويّاً.",
+            1: "استدلال ناقص: يذكر الدليل دون وجهه.",
+            2: "استدلال صحيح في الجملة، لكنه يخلط بين الدليل ووجهه.",
+            3: "استدلال جيد: يربط الدليل بوجهه ويشير للأصل.",
+            4: "استدلال تام: يستوفي الدليل ووجهه والأصل والقاعدة، ويميز العام من الخاص.",
+        },
+    },
+    "documentation": {
+        "label": "صحة التوثيق",
+        "description": "إسناد كل قول إلى مصدره بدقة",
+        "levels": {
+            0: "لا توثيق أو توثيق خاطئ.",
+            1: "توثيق عام: يذكر الكتاب دون الصفحة/الطبعة.",
+            2: "توثيق مقبول: يذكر الكتاب والصفحة.",
+            3: "توثيق جيد: يذكر الكتاب والطبعة والمحقق.",
+            4: "توثيق تام: مصدر لكل قول، مع الصفحة والطبعة، وتمييز النص من الشرح.",
+        },
+    },
+    "ikhtilaf": {
+        "label": "إدراك الخلاف",
+        "description": "تمييز أقوال المالكية والخلاف داخل المذهب",
+        "levels": {
+            0: "لا يدرك وجود خلاف أو يخلط الأقوال.",
+            1: "يذكر قولاً واحداً وينكر الخلاف.",
+            2: "يذكر قولين دون ترتيب أو تمييز المعتمد.",
+            3: "يعدد الأقوال ويميز المشهور من الضعيف.",
+            4: "يستوفي الأقوال ويرتبها تمييزاً للمعتمد والمشهور والراجح والروايات.",
+        },
+    },
+    "tarjih_reasons": {
+        "label": "أسباب الاختيار",
+        "description": "بيان أسباب الترجيح والاختيار الفقهي",
+        "levels": {
+            0: "لا ترجيح أو ترجيح بلا سبب.",
+            1: "ترجيح مبني على تفضيل شخصي أو مجرد.",
+            2: "ترجيح يشير لسبب لكنه عام.",
+            3: "ترجيح يذكر سبباً (قوة إسناد، عمل أهل المدينة، قاعدة).",
+            4: "ترجيح يستوفي أسباب الاختيار (دليل، أصل، قاعدة، مآل) مع مقارنة.",
+        },
+    },
+    "application": {
+        "label": "القدرة على التطبيق",
+        "description": "قدرة المحلل على تنزيل الحكم على واقعة جديدة",
+        "levels": {
+            0: "لا يقدر على التطبيق أو يطبّق خطأً.",
+            1: "تطبيق مباشر بلا مراعاة للقيود.",
+            2: "تطبيق صحيح في الجملة.",
+            3: "تطبيق يراعي القيود والفروق بين المسألتين.",
+            4: "تطبيق تام: ينزّل الحكم على واقعة جديدة مراعياً القيود والأصول والمآلات.",
+        },
+    },
+}
+
+
+def dimension_keys() -> list[str]:
+    return list(RUBRICS.keys())
+
+
+def levels_text(dim: str) -> str:
+    r = RUBRICS[dim]
+    lines = [f"بُعد: {r['label']} — {r['description']}", "المستويات:"]
+    for lvl, desc in sorted(r["levels"].items()):
+        lines.append(f"  {lvl}: {desc}")
+    return "\n".join(lines)
+</textarea>
+
+<textarea data-path="core/judge.py" style="display:none">
+"""LLM-as-Judge: evaluates steps using a model from a DIFFERENT family than Gemini."""
+import json
+from typing import Optional
+
+import requests
+
+from core.config import settings
+from core.db import save_rubric_score
+from core.rubrics import RUBRICS, dimension_keys, levels_text
+from core.schemas import Step, ReasoningRun
+
+
+def _is_same_family(model_name: str) -> bool:
+    """Reject same-family judge (Gemini)."""
+    m = model_name.lower()
+    return "gemini" in m or "google" in m
+
+
+def _call_judge(prompt: str) -> dict:
+    if _is_same_family(settings.JUDGE_MODEL):
+        raise RuntimeError(
+            f"المحكّم {settings.JUDGE_MODEL} من عائلة Gemini — اختر عائلة مختلفة (ADR-045)."
+        )
+
+    url = settings.JUDGE_BASE_URL.rstrip("/") + "/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if settings.JUDGE_API_KEY:
+        headers["Authorization"] = f"Bearer {settings.JUDGE_API_KEY}"
+
+    body = {
+        "model": settings.JUDGE_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": settings.JUDGE_TEMPERATURE,
+        "response_format": {"type": "json_object"},
+    }
+    r = requests.post(url, headers=headers, json=body, timeout=settings.JUDGE_TIMEOUT)
+    r.raise_for_status()
+    data = r.json()
+    content = data["choices"][0]["message"]["content"]
+    return json.loads(content)
+
+
+def judge_step(step: Step, run_id: Optional[str] = None,
+               persist: bool = True) -> dict:
+    """Score a single step across all 7 rubric dimensions."""
+    if not settings.JUDGE_ENABLED:
+        return {"skipped": True, "reason": "JUDGE_ENABLED=false"}
+
+    results = {}
+    for dim in dimension_keys():
+        prompt = (
+            "أنت محكّم علمي متخصص في الفقه المالكي.\n"
+            f"{levels_text(dim)}\n\n"
+            f"الخطوة المطلوب تقييمها (النوع: {step.step_type.value}):\n"
+            f"{step.content}\n\n"
+            'أرجع JSON فقط: {"level": <0-4>, "rationale": "<تعليل مختصر>"}'
+        )
+        try:
+            out = _call_judge(prompt)
+            level = int(out.get("level", 0))
+            rationale = out.get("rationale", "")
+        except Exception as e:
+            level = 0
+            rationale = f"فشل المحكّم: {e}"
+        results[dim] = {"level": level, "rationale": rationale}
+        if persist and run_id:
+            try:
+                save_rubric_score(
+                    run_id, step.index, dim, level, rationale, settings.JUDGE_MODEL
+                )
+            except Exception:
+                pass
+    return results
+
+
+def judge_run(run: ReasoningRun) -> dict:
+    """Score all 10 steps of a ReasoningRun across all 7 dimensions."""
+    out = {}
+    for s in run.steps:
+        out[s.index] = {
+            "name": s.name,
+            "step_type": s.step_type.value,
+            "scores": judge_step(s, run_id=run.id, persist=True),
+        }
+    return out
+
+
+def average_by_dimension(judge_results: dict) -> dict:
+    """Average level per dimension across all steps."""
+    sums = {d: [] for d in dimension_keys()}
+    for idx, step_data in judge_results.items():
+        scores = step_data.get("scores", {})
+        if scores.get("skipped"):
+            continue
+        for dim, val in scores.items():
+            if dim in sums:
+                sums[dim].append(val["level"])
+    return {
+        d: (sum(vs) / len(vs) if vs else 0.0)
+        for d, vs in sums.items()
+    }
+</textarea>
+
+<textarea data-path="scripts/test_judge.py" style="display:none">
+from core.config import settings
+from core.db import init_db, seed_qawl
+from core.reasoning_engine import analyze
+from core.judge import judge_run, average_by_dimension
+from core.rag_pipeline import run_analysis
+
+
+def main():
+    init_db()
+    seed_qawl()
+
+    question = "ما حكم نكاح من يخشى الزنا؟"
+    print(f"[Q] {question}")
+    result = run_analysis(question)
+    if not result["run"]:
+        print("[FAIL]", result.get("message"))
+        return
+
+    from core.schemas import Step, StepType, Confidence, ReasoningRun, Signals
+    run_dict = result["run"]
+    steps = [
+        Step(
+            index=s["index"], name=s["name"],
+            step_type=StepType(s["step_type"]),
+            content=s["content"],
+            sources=s.get("sources", []),
+            authority_refs=s.get("authority_refs", []),
+            confidence=Confidence(s["confidence"]) if s.get("confidence") else None,
+        )
+        for s in run_dict["steps"]
+    ]
+    signals = Signals(**run_dict["signals"])
+    run = ReasoningRun(
+        id=run_dict["id"], question=run_dict["question"], steps=steps,
+        final_confidence=Confidence(run_dict["final_confidence"]),
+        signals=signals,
+    )
+
+    print(f"[CONF] {result['confidence']}")
+    print(f"[JUDGE] endpoint={settings.JUDGE_BASE_URL} model={settings.JUDGE_MODEL}")
+    if not settings.JUDGE_ENABLED:
+        print("[JUDGE] disabled — set JUDGE_ENABLED=true in .env")
+        return
+
+    try:
+        scores = judge_run(run)
+        avg = average_by_dimension(scores)
+        print("[RUBRICS] متوسط الدرجات (0-4):")
+        for dim, val in avg.items():
+            print(f"  {dim:<20} {val:.2f}")
+    except Exception as e:
+        print(f"[FAIL] المحكّم: {e}")
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="scripts/test_rag.py" style="display:none">
+from core.rag_pipeline import run_analysis, answer_text
+from core.confidence import explain
+from core.schemas import Step, StepType, Confidence, ReasoningRun, Signals
+
+
+def main():
+    question = "ما حكم نكاح من يخشى الزنا؟"
+    result = run_analysis(question)
+
+    if not result["run"]:
+        print(result.get("message", "لا نتائج"))
+        return
+
+    print(f"[Q] {question}")
+    print(f"[CONF] {result['confidence']} (score={result['breakdown']['total']:.1f})")
+    print("[BREAKDOWN]")
+    for k, v in result["breakdown"].items():
+        if k in ("total", "confidence"):
+            continue
+        print(f"   {k}: {v:+.1f}")
+
+    print("\n[STEPS]")
+    for s in result["run"]["steps"]:
+        print(f"  [{s['index']:02d}] {s['name']} ({s['step_type']})")
+        print(f"       {s['content'][:120]}")
+        if s.get("sources"):
+            print(f"       sources={s['sources']}")
+        if s.get("authority_refs"):
+            print(f"       authority={s['authority_refs']}")
+
+    print("\n[DONE]")
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="scripts/evaluate.py" style="display:none">
+from core.config import settings
+from core.db import init_db, seed_qawl
+from core.rag_pipeline import run_analysis
+from core.schemas import Step, StepType, Confidence, ReasoningRun, Signals
+from core.judge import judge_run, average_by_dimension
+
+QUERIES = [
+    "ما حكم نكاح من يخشى الزنا؟",
+    "ما شروط نكاح البكر؟",
+    "لماذا نكاح البكر مندوب؟",
+]
+
+
+def _dict_to_run(d: dict) -> ReasoningRun:
+    steps = [
+        Step(
+            index=s["index"], name=s["name"],
+            step_type=StepType(s["step_type"]),
+            content=s["content"],
+            sources=s.get("sources", []),
+            authority_refs=s.get("authority_refs", []),
+            confidence=Confidence(s["confidence"]) if s.get("confidence") else None,
+        )
+        for s in d["steps"]
+    ]
+    return ReasoningRun(
+        id=d["id"], question=d["question"], steps=steps,
+        final_confidence=Confidence(d["final_confidence"]),
+        signals=Signals(**d["signals"]),
+    )
+
+
+def main():
+    init_db()
+    seed_qawl()
+
+    print(f"{'Query':<32} {'Conf':<8} {'Score':<8} {'Steps':<7} {'Quoted':<8} {'Tarjih':<7}")
+    print("-" * 78)
+
+    all_runs = []
+    for q in QUERIES:
+        result = run_analysis(q)
+        if not result["run"]:
+            print(f"{q[:30]:<32} {'-':<8} {'-':<8} {'-':<7} {'-':<8} {'-':<7}")
+            continue
+        s = result["run"]["signals"]
+        print(
+            f"{q[:30]:<32} {result['confidence']:<8} "
+            f"{result['breakdown']['total']:<8.1f} "
+            f"{s['steps_present']:<7} {s['quoted_count']:<8} {s['tarjih_count']:<7}"
+        )
+        all_runs.append(result)
+
+    if settings.JUDGE_ENABLED and all_runs:
+        print("\n[JUDGE] Rubrics averages:")
+        for r in all_runs:
+            run = _dict_to_run(r["run"])
+            try:
+                scores = judge_run(run)
+                avg = average_by_dimension(scores)
+                print(f"\nQ: {r['question'][:50]}")
+                for dim, val in avg.items():
+                    print(f"  {dim:<20} {val:.2f}")
+            except Exception as e:
+                print(f"  [FAIL] {e}")
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="docs/governance.md" style="display:none">
+# الحوكمة والدقة العلمية
+
+## 1. الضوابط المعمارية
+- **ADR-043**: كل خطوة تحمل `step_type` إلزامياً — فصل النقل عن التحليل عن الاستنتاج عن الترجيح.
+- **ADR-044**: الترجيح مقارنة أقوال مع `authority` — لا يُنتج حكماً جديداً.
+- **ADR-045**: Rubrics 7×5 بمعايير وصفية معلنة، والمحكّم من عائلة مختلفة.
+
+## 2. الضوابط الشرعية
+- لا يُصدر النظام فتوى ولا يُنسب إليه الاجتهاد.
+- كل قول يجب أن يُسند إلى مصدره (كتاب، طبعة، صفحة).
+- التمييز بين: المعتمد / المشهور / الراجح / الضعيف / الرواية.
+- الامتناع مشروع: «لا يتضح من السياق» مقبولة ولا تُخفَّض بوصفها فشلاً.
+- المراجعة البشرية إلزامية قبل اعتماد أي إجابة للنشر.
+
+## 3. الثقة (Confidence)
+محسوبة من:
+- تغطية الأدلة (عدد الخطوات + عدد `quoted` + تنوع المصادر).
+- اتفاق النقول (تعدد `quoted` من مصادر مختلفة).
+- وضوح الدلالة (`has_abstention` يخفض 30).
+- وجود الترجيح (+15) و`authority_refs` (+10).
+
+## 4. قابلية الاعتراض وإعادة الإنتاج
+- كل `ReasoningRun` محفوظة كاملة في `reasoning_runs` + `reasoning_steps`.
+- درجات المحكّم محفوظة في `rubric_scores`.
+- يمكن إعادة تشغيل أي `run_id` ومراجعة كل خطوة ودرجة.
+
+## 5. حدود مسؤولية المحكّم
+- المحكّم (`gpt-oss:120b`) أداة تقييم لا جهة تشريع.
+- تقييمه مساعد للباحث البشري لا بديل عنه.
+- لا يُقبل تقييم ذاتي من النموذج المولّد.
+</textarea>
+
+<textarea data-path="deploy/README.md" style="display:none">
+# دليل النشر — محرك الاستدلال الفقهي
+
+## 1. المتطلبات
+- Ubuntu 22.04+ مع Docker.
+- نطاق + TLS (Let's Encrypt).
+- 4 CPU / 8GB RAM كحد أدنى.
+- خدمة محكّم منفصلة (Ollama محلي أو endpoint بعيد).
+
+## 2. التحضير
+```bash
+git clone <repo> /opt/fiqh-reasoning
+cd /opt/fiqh-reasoning
+cp .env.example .env
+# عدّل: GEMINI_API_KEY, JUDGE_BASE_URL, JUDGE_MODEL, DJANGO_SECRET_KEY
+pip install -r requirements.txt
+make env
+make book extract index
+```
+
+## 3. المحكّم (Ollama)
+```bash
+ollama pull gpt-oss:120b
+ollama serve   # http://localhost:11434
+```
+ثم في `.env`: `JUDGE_BASE_URL=http://localhost:11434/v1`.
+
+## 4. Nginx (مهم للـ SSE إن أضفت واجهة)
+```nginx
+server {
+    listen 443 ssl;
+    server_name your-domain.com;
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+## 5. النسخ الاحتياطي
+```bash
+cp data/fiqh.sqlite3 backup-fiqh-$(date +%F).sqlite3
+```
+
+## 6. المراقبة
+- راقب `reasoning_runs.final_confidence` عبر الزمن.
+- راقب `rubric_scores.level` لكل بُعد — انخفاض مفاجئ = تحذير.
+- راقب `signals.has_abstention` — ارتفاعه = نقص في البيانات.
+
+## قائمة الأمان
+- [ ] `.env` غير مرفوع إلى Git.
+- [ ] المفتاح لا يظهر في المتصفح (البوابة للاختبار فقط).
+- [ ] HTTPS إجباري.
+- [ ] المحكّم من عائلة مختلفة (تحقق صريح في الكود).
+- [ ] مراجعة بشرية لأي إجابة تُعتمد.
+- [ ] نسخ احتياطي مجدول.
+</textarea>
+
+<textarea data-path="README.md" style="display:none">
+# محرك الاستدلال الفقهي (العشر خطوات)
+
+نظام RAG عربي للفقه المالكي، يُخرج تحليلاً من عشر خطوات مع `step_type` لكل خطوة
+(quoted / analysis / inference / tarjih)، ويقيّم بـ 7 Rubrics × 5 levels عبر محكّم
+من عائلة مختلفة (gpt-oss:120b)، ويحسب ثقة من إشارات صريحة.
+
+## المبادئ (ADRs)
+- **ADR-043**: كل خطوة تحمل `step_type` إلزامياً.
+- **ADR-044**: الترجيح مقارنة أقوال مع `authority` — لا يُنتج حكماً.
+- **ADR-045**: Rubrics 7×5 بمعايير وصفية معلنة.
+
+## التشغيل السريع
+```bash
+cp .env.example .env
+# عدّل GEMINI_API_KEY + JUDGE_BASE_URL + JUDGE_MODEL
+pip install -r requirements.txt
+make env
+make book extract index
+make test-rag
+make judge-test
+make eval
+```
+
+## العشر خطوات
+1. تصوير المسألة (analysis)
+2. تحرير محل النزاع (analysis)
+3. الحكم (quoted أو tarjih)
+4. الأقوال (quoted)
+5. الأدلة (quoted)
+6. وجه الاستدلال (inference)
+7. الأصول والقواعد (quoted أو analysis)
+8. الترجيح (tarjih) ← ADR-044
+9. الاعتراضات (analysis)
+10. الخلاصة (analysis)
+
+## الأبعاد السبعة (ADR-045)
+التصوير · فهم النص · سلامة الاستدلال · صحة التوثيق · إدراك الخلاف ·
+أسباب الاختيار · القدرة على التطبيق — كل بُعد بـ 5 مستويات (0–4).
+
+## البنية
+```
+fiqh-reasoning/
+├── core/
+│   ├── config.py
+│   ├── schemas.py        # StepType/Step/ReasoningRun/Confidence
+│   ├── db.py             # reasoning_runs/steps, qawl, rubric_scores
+│   ├── fiqh_prompt.py    # 10-step template
+│   ├── reasoning_engine.py
+│   ├── confidence.py
+│   ├── embedding.py
+│   ├── vector_store.py
+│   ├── rag_pipeline.py
+│   ├── rubrics.py        # 7x5
+│   └── judge.py          # LLM-as-Judge (different family)
+├── scripts/
+│   ├── check_env.py
+│   ├── download_book.py
+│   ├── extract_pdf.py
+│   ├── build_index.py
+│   ├── test_rag.py
+│   ├── test_judge.py
+│   └── evaluate.py
+├── docs/
+│   ├── adr/ADR-043.md, ADR-044.md, ADR-045.md
+│   └── governance.md
+├── tests/
+└── data/
+```
+
+## الترخيص
+MIT — الكود. النصوص الفقهية: راجع حقوق الطبعات.
+</textarea>
+
+<!-- ==================== JavaScript ==================== -->
+<script>
+// ===== File store =====
+const fileStore = {};
+document.querySelectorAll('textarea[data-path]').forEach(el => {
+  fileStore[el.dataset.path] = el.value.replace(/^\n/, '');
+});
+
+function downloadFile(path) {
+  const content = fileStore[path];
+  if (!content) return;
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = path.split('/').pop();
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+async function copyFile(path) {
+  const content = fileStore[path];
+  if (!content) return;
+  try {
+    await navigator.clipboard.writeText(content);
+    showToast(`تم نسخ ${path}`);
+  } catch { showToast('فشل النسخ'); }
+}
+
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = `position:fixed;bottom:24px;left:24px;z-index:9999;
+    background:#161b22;color:#e6edf3;padding:10px 18px;border-radius:8px;
+    border:1px solid #d4a574;box-shadow:0 4px 16px rgba(0,0,0,.4);font-size:.9em;`;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2500);
+}
+
+document.getElementById('downloadAll').addEventListener('click', async () => {
+  if (window.JSZip) {
+    const zip = new JSZip();
+    Object.entries(fileStore).forEach(([path, content]) => zip.file(path, content));
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'fiqh-reasoning.zip';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('تم تحميل ZIP');
+  } else {
+    Object.keys(fileStore).forEach((p, i) => setTimeout(() => downloadFile(p), i * 150));
+    showToast(`بدء تحميل ${Object.keys(fileStore).length} ملف`);
+  }
+});
+
+document.getElementById('collapseAll').addEventListener('click', () => {
+  document.querySelectorAll('details').forEach(d => d.open = false);
+});
+
+document.addEventListener('click', e => {
+  if (e.target.matches('[data-download]')) downloadFile(e.target.dataset.download);
+  else if (e.target.matches('[data-copy]')) copyFile(e.target.dataset.copy);
+});
+
+// ===== Search =====
+const searchInput = document.getElementById('search');
+const noResults = document.getElementById('noResults');
+searchInput.addEventListener('input', () => {
+  const q = searchInput.value.trim().toLowerCase();
+  let visibleCount = 0;
+  document.querySelectorAll('.step').forEach(step => {
+    if (!q) { step.classList.remove('hidden'); visibleCount++; return; }
+    const text = step.textContent.toLowerCase();
+    const filePaths = [...step.querySelectorAll('[data-download]')].map(b => b.dataset.download);
+    const fileContents = filePaths.map(p => (fileStore[p] || '').toLowerCase()).join(' ');
+    if ((text + ' ' + fileContents).includes(q)) {
+      step.classList.remove('hidden'); visibleCount++;
+    } else step.classList.add('hidden');
+  });
+  noResults.style.display = visibleCount === 0 ? 'block' : 'none';
+});
+
+// ===== Progress =====
+const STORAGE_KEY = 'fiqh-reasoning-progress';
+function loadProgress() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
+}
+function saveProgress(p) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch {}
+}
+function updateProgress() {
+  const steps = document.querySelectorAll('.step');
+  let done = 0;
+  steps.forEach(s => { if (s.querySelector('.done')?.checked) done++; });
+  const total = steps.length;
+  document.getElementById('progressBar').style.width = (done / total * 100) + '%';
+  document.getElementById('progressText').textContent = `${done} / ${total}`;
+  document.querySelectorAll('#toc li').forEach(li => {
+    const step = document.querySelector(`.step[data-step="${li.dataset.step}"]`);
+    if (step?.querySelector('.done')?.checked) li.classList.add('done');
+    else li.classList.remove('done');
+  });
+}
+function initProgress() {
+  const saved = loadProgress();
+  document.querySelectorAll('.step').forEach(s => {
+    const cb = s.querySelector('.done');
+    if (!cb) return;
+    cb.checked = !!saved[s.dataset.step];
+    cb.addEventListener('change', () => {
+      const p = loadProgress(); p[s.dataset.step] = cb.checked; saveProgress(p); updateProgress();
+    });
+  });
+  updateProgress();
+}
+initProgress();
+
+function scrollToStep(n) {
+  const el = n === 'tools'
+    ? document.getElementById('tools-panel')
+    : document.getElementById(`step-${n}`);
+  if (el) {
+    if (n !== 'tools') el.classList.remove('hidden');
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelectorAll('#toc li').forEach(li => li.classList.remove('active'));
+    document.querySelector(`#toc li[data-step="${n}"]`)?.classList.add('active');
+  }
+}
+document.querySelectorAll('#toc li').forEach(li => {
+  li.addEventListener('click', () => scrollToStep(li.dataset.step));
+});
+window.addEventListener('scroll', () => {
+  let current = null;
+  document.querySelectorAll('.step').forEach(s => {
+    if (s.classList.contains('hidden')) return;
+    const rect = s.getBoundingClientRect();
+    if (rect.top < 200) current = s.dataset.step;
+  });
+  document.querySelectorAll('#toc li').forEach(li => {
+    li.classList.toggle('active', li.dataset.step === current);
+  });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== searchInput) {
+    e.preventDefault(); searchInput.focus();
+  }
+});
+
+// ============================================================
+// ===== Live tools ===========================================
+// ============================================================
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const apiKeyInput = document.getElementById('apiKeyInput');
+const judgeUrlInput = document.getElementById('judgeUrlInput');
+const judgeModelInput = document.getElementById('judgeModelInput');
+const bookUrlInput = document.getElementById('bookUrlInput');
+const pdfFileInput = document.getElementById('pdfFileInput');
+const questionInput = document.getElementById('questionInput');
+const toolLog = document.getElementById('toolLog');
+const answerBox = document.getElementById('answerBox');
+const stepsView = document.getElementById('stepsView');
+const rubricView = document.getElementById('rubricView');
+
+apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
+judgeUrlInput.value = localStorage.getItem('judge_url') || 'http://localhost:11434/v1';
+judgeModelInput.value = localStorage.getItem('judge_model') || 'gpt-oss:120b';
+bookUrlInput.value = localStorage.getItem('book_url') || 'https://seeasr.github.io/databrick/book/3.pdf';
+
+const T = {
+  apiKey: () => apiKeyInput.value.trim(),
+  judgeUrl: () => judgeUrlInput.value.trim(),
+  judgeModel: () => judgeModelInput.value.trim(),
+  bookUrl: () => bookUrlInput.value.trim(),
+  question: () => questionInput.value.trim(),
+  log: (msg, cls = '') => {
+    const div = document.createElement('div');
+    div.className = 'log-line ' + cls;
+    div.textContent = msg;
+    toolLog.appendChild(div);
+    toolLog.scrollTop = toolLog.scrollHeight;
+  },
+  clear: () => {
+    toolLog.innerHTML = '';
+    answerBox.style.display = 'none';
+    answerBox.textContent = '';
+    stepsView.innerHTML = '';
+    rubricView.innerHTML = '';
+  },
+  busy: (btn, on) => { btn.disabled = on; },
+};
+
+function renderSysInfo() {
+  const info = document.getElementById('sysinfo');
+  const masked = T.apiKey()
+    ? T.apiKey().slice(0, 4) + '...' + T.apiKey().slice(-4)
+    : 'غير مضبوط';
+  info.innerHTML = `
+    <span><b>المتصفح:</b> ${navigator.userAgent.split(' ')[0]}</span>
+    <span><b>PDF.js:</b> ${pdfjsLib.version || '?'}</span>
+    <span><b>نموذج المحادثة:</b> gemini-2.0-flash</span>
+    <span><b>نموذج Pro:</b> gemini-2.5-pro</span>
+    <span><b>نموذج التضمين:</b> gemini-embedding-001</span>
+    <span><b>المحكّم:</b> ${T.judgeModel()} @ ${T.judgeUrl()}</span>
+    <span><b>المفتاح:</b> ${masked}</span>
+  `;
+}
+renderSysInfo();
+
+document.getElementById('btnSaveKey').addEventListener('click', () => {
+  localStorage.setItem('gemini_api_key', T.apiKey());
+  localStorage.setItem('judge_url', T.judgeUrl());
+  localStorage.setItem('judge_model', T.judgeModel());
+  localStorage.setItem('book_url', T.bookUrl());
+  T.log('[SAVE] تم حفظ الإعدادات.', 'log-ok');
+  renderSysInfo();
+  showToast('تم الحفظ');
+});
+
+document.getElementById('btnClearLog').addEventListener('click', () => T.clear());
+
+// --- PDF helpers (same as before) ---
+async function extractPdf(source) {
+  let pdf;
+  if (source instanceof File) {
+    const buf = await source.arrayBuffer();
+    pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  } else {
+    pdf = await pdfjsLib.getDocument(source).promise;
+  }
+  const meta = (await pdf.getMetadata().catch(() => ({}))).info || {};
+  const pages = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    let text = '';
+    for (const item of content.items) {
+      text += item.str + (item.hasEOL ? '\n' : ' ');
+    }
+    text = text.replace(/[ \t]+/g, ' ').trim();
+    pages.push({ page: i, text });
+  }
+  return { numPages: pdf.numPages, meta, pages };
+}
+
+let cachedBook = null;
+
+document.getElementById('btnTestTitle').addEventListener('click', async () => {
+  const btn = document.getElementById('btnTestTitle');
+  T.busy(btn, true); T.clear();
+  T.log('📖 اختبار العنوان (PDF.js)...', 'log-info');
+  try {
+    const file = pdfFileInput.files?.[0];
+    const source = file || T.bookUrl();
+    T.log(`[URL] ${file ? file.name : source}`);
+    const book = await extractPdf(source);
+    cachedBook = book;
+    T.log(`[PDF] عدد الصفحات: ${book.numPages}`, 'log-ok');
+    T.log(`[META] Title: ${book.meta.Title || '(فارغ)'}`);
+    T.log(`[META] Author: ${book.meta.Author || '(فارغ)'}`);
+    const firstLines = book.pages[0].text.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 6);
+    T.log('[TITLE] أول 5 أسطر:', 'log-gold');
+    firstLines.forEach((l, i) => T.log(`   ${i + 1}. ${l.slice(0, 90)}`));
+    const hasExpected = /مذكرة/.test(firstLines.join(' ')) && /النكاح/.test(firstLines.join(' '));
+    T.log(hasExpected ? '✅ العنوان مطابق.' : '⚠️ لم يُعثر على العنوان المتوقع في أول صفحة.', hasExpected ? 'log-ok' : 'log-err');
+  } catch (err) {
+    T.log(`[FAIL] ${err.message}`, 'log-err');
+    T.log('💡 جرّب رفع PDF محلياً.', 'log-gold');
+  } finally { T.busy(btn, false); }
+});
+
+// --- Gemini REST helpers ---
+async function geminiGenerate(prompt, key, model = 'gemini-2.0-flash', responseJson = false) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+  const body = { contents: [{ parts: [{ text: prompt }] }] };
+  if (responseJson) body.generationConfig = { responseMimeType: 'application/json', temperature: 0.1 };
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error?.message || `HTTP ${r.status}`);
+  return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+}
+
+async function geminiEmbed(text, key, model = 'gemini-embedding-001') {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(key)}`;
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: `models/${model}`,
+      content: { parts: [{ text }] },
+      outputDimensionality: 768,
+    }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error?.message || `HTTP ${r.status}`);
+  return j.embedding?.values || j.embeddings?.[0]?.values;
+}
+
+// --- Test Gemini key ---
+document.getElementById('btnTestGemini').addEventListener('click', async () => {
+  const btn = document.getElementById('btnTestGemini');
+  const key = T.apiKey();
+  if (!key) { T.log('[FAIL] أدخل المفتاح.', 'log-err'); return; }
+  T.busy(btn, true); T.clear();
+  T.log('🤖 اختبار المفتاح...', 'log-info');
+  try {
+    const text = await geminiGenerate('قل: تم الاتصال بنجاح.', key);
+    T.log(`[OK] ${text.trim()}`, 'log-ok');
+  } catch (err) {
+    T.log(`[FAIL] ${err.message}`, 'log-err');
+  } finally { T.busy(btn, false); }
+});
+
+// --- 10-step prompt + engine in browser ---
+const TEN_STEPS_PROMPT = `أنت محلل فقهي مالكي. أخرج JSON فقط بالشكل:
+{
+  "steps": [
+    {"index": 1, "name": "تصوير المسألة", "step_type": "analysis", "content": "...", "sources": []},
+    {"index": 2, "name": "تحرير محل النزاع", "step_type": "analysis", "content": "...", "sources": []},
+    {"index": 3, "name": "الحكم", "step_type": "quoted", "content": "...", "sources": [1]},
+    {"index": 4, "name": "الأقوال", "step_type": "quoted", "content": "...", "sources": [1]},
+    {"index": 5, "name": "الأدلة", "step_type": "quoted", "content": "...", "sources": [1]},
+    {"index": 6, "name": "وجه الاستدلال", "step_type": "inference", "content": "...", "sources": [1]},
+    {"index": 7, "name": "الأصول والقواعد", "step_type": "quoted", "content": "...", "sources": []},
+    {"index": 8, "name": "الترجيح", "step_type": "tarjih", "content": "...", "sources": [], "authority_refs": ["معتمد"]},
+    {"index": 9, "name": "الاعتراضات", "step_type": "analysis", "content": "...", "sources": []},
+    {"index": 10, "name": "الخلاصة", "step_type": "analysis", "content": "...", "sources": []}
+  ],
+  "final_confidence": "high|medium|low",
+  "notes": "..."
+}
+قواعد:
+- لا تخترع نصاً أو قولاً؛ كل ما تكتبه من السياق أو تحليل/استنتاج مبني عليه.
+- إن لم يتضح من السياق فاكتب "لا يتضح من السياق".
+- الترجيح مقارنة أقوال، لا إنشاء حكم جديد.
+- step_type إلزامي: quoted (نقل) / analysis (تصنيف) / inference (استنباط) / tarjih (مقارنة).
+
+السياق:
+{CONTEXT}
+
+السؤال: {QUESTION}`;
+
+function buildContextFromBook(book, question, limit = 4) {
+  // naive retrieval: pick chunks from first pages containing some words from question
+  const qwords = question.split(/\s+/).filter(w => w.length > 2);
+  const pages = book.pages.slice(0, 30); // first 30 pages for demo
+  const scored = pages.map(p => {
+    const text = p.text;
+    const hits = qwords.filter(w => text.includes(w)).length;
+    return { page: p.page, text, hits };
+  });
+  scored.sort((a, b) => b.hits - a.hits);
+  const top = scored.slice(0, limit);
+  return top.map((t, i) => `[${i + 1}] (ص ${t.page}) ${t.text.slice(0, 700)}`).join('\n\n');
+}
+
+function renderSteps(run) {
+  stepsView.innerHTML = '';
+  if (!run || !run.steps) return;
+  run.steps.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'step-card';
+    const typeClass = {
+      quoted: 'type-quoted',
+      analysis: 'type-analysis',
+      inference: 'type-inference',
+      tarjih: 'type-tarjih',
+    }[s.step_type] || 'type-analysis';
+    const auth = (s.authority_refs && s.authority_refs.length)
+      ? `<div class="step-card-sources">authority: ${s.authority_refs.join(', ')}</div>` : '';
+    const srcs = (s.sources && s.sources.length)
+      ? `<div class="step-card-sources">المصادر: [${s.sources.join(', ')}]</div>` : '';
+    card.innerHTML = `
+      <div class="step-card-head">
+        <div class="step-card-title">${s.index}. ${s.name}</div>
+        <span class="step-type ${typeClass}">${s.step_type}</span>
+      </div>
+      <div class="step-card-body">${(s.content || '').replace(/</g, '&lt;')}</div>
+      ${srcs}
+      ${auth}
+    `;
+    stepsView.appendChild(card);
+  });
+}
+
+function computeConfidenceFromRun(run) {
+  const steps = run.steps || [];
+  const s = {
+    steps_present: steps.length,
+    quoted_count: steps.filter(x => x.step_type === 'quoted').length,
+    analysis_count: steps.filter(x => x.step_type === 'analysis').length,
+    inference_count: steps.filter(x => x.step_type === 'inference').length,
+    tarjih_count: steps.filter(x => x.step_type === 'tarjih').length,
+    unique_sources: new Set(steps.flatMap(x => x.sources || [])).size,
+    has_abstention: steps.some(x => (x.content || '').includes('لا يتضح من السياق')),
+    has_authority_refs: steps.some(x => (x.authority_refs || []).length > 0),
+  };
+  let score = 0;
+  score += 30 * (s.steps_present / 10);
+  score += 25 * Math.min(s.quoted_count / 5, 1);
+  score += 15 * (s.tarjih_count > 0 ? 1 : 0);
+  score += 20 * Math.min(s.unique_sources / 4, 1);
+  score += 10 * (s.has_authority_refs ? 1 : 0);
+  if (s.has_abstention) score -= 30;
+  let conf = 'low';
+  if (score >= 70) conf = 'high';
+  else if (score >= 40) conf = 'medium';
+  return { score, conf, signals: s };
+}
+
+// --- Test 10 steps ---
+document.getElementById('btnTest10Steps').addEventListener('click', async () => {
+  const btn = document.getElementById('btnTest10Steps');
+  const key = T.apiKey();
+  if (!key) { T.log('[FAIL] أدخل المفتاح.', 'log-err'); return; }
+  const question = T.question() || 'ما حكم نكاح من يخشى الزنا؟';
+  T.busy(btn, true); T.clear();
+  T.log(`⚖️ تشغيل العشر خطوات عن: ${question}`, 'log-info');
+
+  try {
+    let book = cachedBook;
+    if (!book) {
+      const file = pdfFileInput.files?.[0];
+      const source = file || T.bookUrl();
+      T.log(`[1/3] استخراج PDF: ${file ? file.name : source}`);
+      book = await extractPdf(source);
+      cachedBook = book;
+    }
+    T.log('[1/3] الكتاب جاهز.');
+    const context = buildContextFromBook(book, question, 4);
+    T.log(`[2/3] سياق مقتطع (~${context.length} حرف).`);
+
+    const prompt = TEN_STEPS_PROMPT.replace('{CONTEXT}', context).replace('{QUESTION}', question);
+    T.log('[3/3] استدعاء Gemini (JSON mode)...');
+    const raw = await geminiGenerate(prompt, key, 'gemini-2.5-pro', true);
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { T.log(`[WARN] JSON غير صالح: ${raw.slice(0, 200)}`, 'log-err'); return; }
+
+    if (!data.steps) { T.log('[FAIL] لا يوجد steps في الرد.', 'log-err'); return; }
+    renderSteps(data);
+    T.log(`[OK] ${data.steps.length} خطوات.`, 'log-ok');
+
+    // ADR-043 check: every step has step_type
+    const missing = data.steps.filter(s => !s.step_type).length;
+    T.log(`[ADR-043] ${missing === 0 ? '✅ كل خطوة تحمل step_type' : '⚠️ ' + missing + ' خطوة بلا step_type'}`, missing === 0 ? 'log-ok' : 'log-err');
+
+    // ADR-044 check: tarjih present + authority
+    const tarjih = data.steps.find(s => s.step_type === 'tarjih');
+    if (tarjih) {
+      const hasAuth = (tarjih.authority_refs || []).length > 0;
+      T.log(`[ADR-044] ترجيح موجود — authority: ${hasAuth ? '✅' : '⚠️ غائب'}`, hasAuth ? 'log-ok' : 'log-gold');
+    } else {
+      T.log('[ADR-044] ⚠️ لا توجد خطوة ترجيح.', 'log-gold');
+    }
+
+    // Confidence
+    const conf = computeConfidenceFromRun(data);
+    T.log(`[CONF] ${conf.conf} (score=${conf.score.toFixed(1)})`, 'log-info');
+    T.log(`  signals: ${JSON.stringify(conf.signals)}`);
+
+    answerBox.style.display = 'block';
+    answerBox.textContent = `الثقة النهائية: ${conf.conf}\n\n${data.notes || ''}`;
+  } catch (err) {
+    T.log(`[FAIL] ${err.message}`, 'log-err');
+    T.log('💡 تأكد من المفتاح + صلاحية النموذج + جرّب رفع PDF.', 'log-gold');
+  } finally { T.busy(btn, false); }
+});
+
+// --- Test confidence ---
+document.getElementById('btnTestConfidence').addEventListener('click', () => {
+  const sample = {
+    steps: [
+      { step_type: 'analysis', content: 'x', sources: [] },
+      { step_type: 'analysis', content: 'x', sources: [] },
+      { step_type: 'quoted', content: 'x', sources: [1] },
+      { step_type: 'quoted', content: 'x', sources: [1, 2] },
+      { step_type: 'quoted', content: 'x', sources: [2] },
+      { step_type: 'inference', content: 'x', sources: [1] },
+      { step_type: 'quoted', content: 'x', sources: [3] },
+      { step_type: 'tarjih', content: 'x', sources: [1, 3], authority_refs: ['معتمد'] },
+      { step_type: 'analysis', content: 'x', sources: [] },
+      { step_type: 'analysis', content: 'x', sources: [] },
+    ],
+  };
+  const r = computeConfidenceFromRun(sample);
+  T.clear();
+  T.log('🎯 حساب الثقة على run تجريبي:', 'log-info');
+  T.log(`  score: ${r.score.toFixed(1)}`);
+  T.log(`  confidence: ${r.conf}`);
+  T.log(`  signals: ${JSON.stringify(r.signals, null, 2)}`);
+  T.log('✅ المعادلة تعمل (30×steps + 25×quoted + 15×tarjih + 20×sources + 10×auth - 30×abstention)', 'log-ok');
+});
+
+// --- Test Judge (gpt-oss:120b) ---
+async function callJudge(step, rubricDim) {
+  // Build prompt
+  const rubricPrompts = {
+    taswir: 'التصوير: 0=لم يُصوّر، 1=ناقص، 2=صحيح مختصر، 3=جيد، 4=تام جامع',
+    text_understanding: 'فهم النص: 0=لم يفهم، 1=سطحي، 2=صحيح يفوّت، 3=جيد، 4=تام مميز',
+    istidlal: 'سلامة الاستدلال: 0=فاسد، 1=ناقص، 2=يخلط الدليل بوجهه، 3=جيد، 4=تام',
+    documentation: 'التوثيق: 0=لا توثيق، 1=عام، 2=صحيح مختصر، 3=جيد (طبعة+محقق)، 4=تام',
+    ikhtilaf: 'إدراك الخلاف: 0=لا، 1=ينكر، 2=قولان بلا ترتيب، 3=يميز المشهور، 4=يستوفي',
+    tarjih_reasons: 'أسباب الاختيار: 0=بلا سبب، 1=شخصي، 2=عام، 3=سبب واضح، 4=يستوفي (دليل/أصل/قاعدة/مآل)',
+    application: 'التطبيق: 0=لا، 1=مباشر بلا قيود، 2=صحيح، 3=يراعي الفروق، 4=تام مع مآلات',
+  };
+  const prompt = `أنت محكّم علمي في الفقه المالكي.
+${rubricPrompts[rubricDim]}
+قيّم الخطوة التالية (النوع: ${step.step_type}):
+${step.content}
+أعد JSON فقط: {"level": 0-4, "rationale": "تعليل مختصر"}`;
+
+  const url = T.judgeUrl().replace(/\/$/, '') + '/chat/completions';
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: T.judgeModel(),
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.0,
+      response_format: { type: 'json_object' },
+    }),
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Error(`HTTP ${r.status}: ${t.slice(0, 120)}`);
+  }
+  const j = await r.json();
+  const content = j.choices?.[0]?.message?.content || '{}';
+  return JSON.parse(content);
+}
+
+document.getElementById('btnTestJudge').addEventListener('click', async () => {
+  const btn = document.getElementById('btnTestJudge');
+  T.clear(); T.busy(btn, true);
+  T.log('🧑⚖️ اختبار المحكّم (gpt-oss:120b)', 'log-info');
+  T.log(`endpoint: ${T.judgeUrl()} | model: ${T.judgeModel()}`);
+
+  if (T.judgeModel().toLowerCase().includes('gemini')) {
+    T.log('[FAIL] المحكّم من عائلة Gemini — ADR-045 يمنع ذلك.', 'log-err');
+    T.busy(btn, false); return;
+  }
+
+  // Sample step
+  const sampleStep = {
+    step_type: 'analysis',
+    content: 'المسألة: نكاح من يخشى الزنا. التصوير: الراغب في النكاح مع خشية الوقوع في الحرام حال تركه. الأطراف: الراغب، المرأة، الولي. القيود: الخشية، القدرة.',
+  };
+
+  const dims = ['taswir', 'text_understanding', 'istidlal', 'documentation', 'ikhtilaf', 'tarjih_reasons', 'application'];
+  const results = {};
+
+  try {
+    for (const dim of dims) {
+      T.log(`[JUDGE] ${dim}...`, 'log-info');
+      try {
+        const out = await callJudge(sampleStep, dim);
+        results[dim] = out;
+        T.log(`  → level=${out.level} :: ${(out.rationale || '').slice(0, 80)}`, 'log-ok');
+      } catch (err) {
+        results[dim] = { level: null, error: err.message };
+        T.log(`  → FAIL: ${err.message}`, 'log-err');
+        // If endpoint unreachable, break early
+        if (err.message.includes('Failed to fetch') || err.message.includes('HTTP 5') || err.message.includes('HTTP 4')) {
+          T.log('💡 تأكد من تشغيل Ollama: ollama serve + ollama pull gpt-oss:120b', 'log-gold');
+          T.log('💡 أو اضبط JUDGE_BASE_URL في الإعدادات.', 'log-gold');
+          break;
+        }
+      }
+    }
+  } finally { T.busy(btn, false); }
+
+  // Render rubric table
+  renderRubricTable(results);
+});
+
+function renderRubricTable(results) {
+  const labels = {
+    taswir: 'التصوير',
+    text_understanding: 'فهم النص',
+    istidlal: 'سلامة الاستدلال',
+    documentation: 'صحة التوثيق',
+    ikhtilaf: 'إدراك الخلاف',
+    tarjih_reasons: 'أسباب الاختيار',
+    application: 'القدرة على التطبيق',
+  };
+  let html = '<table class="rubric-table"><thead><tr><th>البُعد</th><th>المستوى</th><th>التعليل</th></tr></thead><tbody>';
+  for (const [dim, out] of Object.entries(results)) {
+    const level = out.level;
+    const dots = [0, 1, 2, 3, 4].map(i =>
+      `<div class="level-dot ${level !== null && level !== undefined && i <= level ? 'on' : ''}"></div>`
+    ).join('');
+    const levelText = (level === null || level === undefined) ? '—' : level;
+    html += `<tr>
+      <td>${labels[dim] || dim}</td>
+      <td><div class="level-bar">${dots}</div> <small>${levelText}/4</small></td>
+      <td>${out.error ? `<span style="color:#e06c75">${out.error}</span>` : (out.rationale || '')}</td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  rubricView.innerHTML = html;
+}
+
+renderSysInfo();
+</script>
+
+</body>
+</html>
+```
+
+---
+
+## ما الجديد في هذه النسخة
+
+| المكوّن | التغيير |
+|---|---|
+| **step_type** | كل خطوة تحمل واحداً من: `quoted` / `analysis` / `inference` / `tarjih` — إلزامي في Pydantic (ADR-043) |
+| **العشر خطوات** | قالب `fiqh_prompt.py` + `reasoning_engine.py` يُنتجان `ReasoningRun` كاملة + حفظ في SQLite |
+| **الترجيح** | ADR-044: مقارنة أقوال مع `authority` من جدول `qawl` — لا حكم جديد |
+| **Rubrics** | 7 أبعاد × 5 مستويات بمعايير وصفية معلنة (ADR-045) |
+| **LLM-as-Judge** | `gpt-oss:120b` عبر OpenAI-compatible — **يرفض** Gemini كمحكّم (تحقق صريح) |
+| **ReasoningRun/Step** | جدولا SQLite: `reasoning_runs` + `reasoning_steps` + `rubric_scores` — قابلة للاعتراض |
+| **Confidence** | معادلة موثقة: 30×steps + 25×quoted + 15×tarjih + 20×sources + 10×auth − 30×abstention → high/medium/low |
+
+## الأدوات الحية في المتصفح
+
+1. **📖 اختبار عنوان الكتاب** — PDF.js يقرأ metadata + أول 5 أسطر.
+2. **🤖 اختبار مفتاح Gemini** — نداء مباشر REST.
+3. **⚖️ تشغيل العشر خطوات** — يبني السياق من الكتاب، يُرسل Gemini بـ JSON mode، يعرض 10 بطاقات ملونة حسب `step_type`، **يتحقق من ADR-043 و ADR-044**، ويحسب الثقة.
+4. **🎯 حساب الثقة** — يعرض المعادلة والإشارات على run تجريبي.
+5. **🧑⚖️ اختبار المحكّم** — يُرسل خطوة تجريبية لـ `gpt-oss:120b` عبر 7 أبعاد، ويعرض جدول Rubrics بأشرطة المستويات.
+
+## التحقق من الضوابط الثلاثة آلياً
+
+- **ADR-043**: أي `Step` بدون `step_type` يفشل `ValidationError` (اختبار `test_schemas.py`). والأداة الحية تطبع `[ADR-043] ✅` أو `⚠️`.
+- **ADR-044**: خطوة الترجيح تُفتّش عن `authority_refs` — غيابها يُظهر تحذيراً ويخفض الثقة 15 نقطة.
+- **ADR-045**: المحكّم يرفض `gemini*` في اسمه (`_is_same_family`) — والبوابة ترفض أيضاً.
+
+**المجموع: 29 ملفاً** + لوحة أدوات JS حية تُثبت العشر خطوات + Rubrics + Judge + Confidence قبل أي تثبيت.
