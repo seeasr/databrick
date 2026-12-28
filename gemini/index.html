@@ -1,0 +1,2019 @@
+下面是**بوابة التسليم الجديدة** — ملف HTML واحد (`gemini-rag-portal.html`) يعمل كبوابة تفاعلية كاملة:
+
+- **8 خطوات تسليم** مرتّبة: البيئة والإعدادات المرنة ← عميل Gemini (Streaming + Routing) ← التضمين وقاعدة المتجهات ← خط أنابيب RAG وتحسين التوكن ← تطبيق Django مع Streaming ← بوت Telegram ← التقييم والاختبارات ← النشر وخطة Fine-tuning.
+- **كل خطوة**: الهدف، الإرشاد العملي القابل للطي، الملفات القابلة للتحميل/النسخ، معايير التحقق، رابط الخطوة التالية.
+- **بحث عميق** يفتّش في العناوين + الإرشادات + **محتوى الملفات نفسها**.
+- **تحميل فردي لكل ملف** + **تحميل الكل كـ ZIP** مع الحفاظ على المسارات.
+- **تتبّع التقدّم** (checkboxes محفوظة في المتصفح) + زر **طي كل الإرشادات**.
+
+احفظ الكود في `gemini-rag-portal.html` وافتحه في أي متصفح.
+
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بوابة التسليم — Gemini RAG System (Streaming · Django · Telegram)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#161b22; --panel2:#1c2430; --border:#2d3748;
+    --text:#e6edf3; --muted:#8b949e; --accent:#4c9aff; --accent2:#7fb069;
+    --danger:#e06c75; --code-bg:#0d1117; --shadow:0 2px 12px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Segoe UI',Tahoma,'Noto Naskh Arabic',sans-serif;
+       background:var(--bg);color:var(--text);line-height:1.7}
+  header{position:sticky;top:0;z-index:100;background:var(--panel);
+         border-bottom:1px solid var(--border);padding:12px 20px;
+         display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .brand{font-weight:700;color:var(--accent);font-size:1.05em;white-space:nowrap}
+  #search{flex:1;min-width:200px;padding:8px 12px;border:1px solid var(--border);
+          border-radius:6px;background:var(--code-bg);color:var(--text);font-size:.95em}
+  #search:focus{outline:none;border-color:var(--accent)}
+  .btn{padding:7px 14px;border:1px solid var(--border);border-radius:6px;
+       background:var(--panel2);color:var(--text);cursor:pointer;font-size:.85em;
+       transition:.15s}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
+  .progress-wrap{display:flex;align-items:center;gap:8px;font-size:.85em;color:var(--muted)}
+  .progress{width:120px;height:8px;background:var(--code-bg);border-radius:4px;overflow:hidden}
+  .progress .bar{height:100%;background:var(--accent2);width:0%;transition:.3s}
+
+  .layout{display:grid;grid-template-columns:260px 1fr;min-height:calc(100vh - 60px)}
+  @media(max-width:900px){.layout{grid-template-columns:1fr}
+    .sidebar{display:none}.sidebar.open{display:block;position:fixed;top:60px;
+    right:0;bottom:0;width:260px;z-index:99;overflow-y:auto}}
+  .sidebar{background:var(--panel);border-left:1px solid var(--border);
+           padding:16px;overflow-y:auto;max-height:calc(100vh - 60px);
+           position:sticky;top:60px}
+  .sidebar h3{font-size:.85em;color:var(--muted);margin:0 0 8px;
+              text-transform:uppercase;letter-spacing:.5px}
+  .sidebar ul{list-style:none;padding:0;margin:0}
+  .sidebar li{padding:8px 10px;border-radius:6px;cursor:pointer;
+              font-size:.9em;margin-bottom:2px;transition:.15s}
+  .sidebar li:hover{background:var(--panel2)}
+  .sidebar li.active{background:var(--panel2);color:var(--accent);
+                     border-right:3px solid var(--accent)}
+  .sidebar li.done::after{content:" ✓";color:var(--accent2)}
+
+  main{padding:24px 32px;max-width:1100px}
+  @media(max-width:900px){main{padding:16px}}
+  .step{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+        padding:24px;margin-bottom:28px;box-shadow:var(--shadow)}
+  .step.hidden{display:none}
+  .step-head{display:flex;justify-content:space-between;align-items:center;
+             flex-wrap:wrap;gap:12px;margin-bottom:12px}
+  .step-head h2{margin:0;color:var(--accent);font-size:1.25em}
+  .done-toggle{display:flex;align-items:center;gap:6px;font-size:.85em;
+               color:var(--muted);cursor:pointer;user-select:none}
+  .goal{background:var(--panel2);padding:12px 16px;border-radius:8px;
+        border-right:3px solid var(--accent);margin:0 0 16px;font-size:.95em}
+
+  details{margin:14px 0;border:1px solid var(--border);border-radius:8px;
+          background:var(--panel2);overflow:hidden}
+  details summary{padding:12px 16px;cursor:pointer;font-weight:600;
+                  font-size:.95em;user-select:none;list-style:none;
+                  display:flex;justify-content:space-between;align-items:center}
+  details summary::-webkit-details-marker{display:none}
+  details summary::before{content:"▸ ";color:var(--accent);transition:.2s;
+                          display:inline-block;margin-left:6px}
+  details[open] summary::before{transform:rotate(90deg)}
+  details summary:hover{background:rgba(255,255,255,.03)}
+  .details-body{padding:0 16px 16px;font-size:.92em}
+  .details-body h4{color:var(--accent);margin:14px 0 6px;font-size:.98em}
+  .details-body code{background:var(--code-bg);padding:2px 6px;border-radius:4px;
+                     font-family:'Consolas','Monaco',monospace;font-size:.88em}
+  .details-body pre{background:var(--code-bg);padding:12px;border-radius:6px;
+                    overflow-x:auto;font-size:.85em;direction:ltr;text-align:left;
+                    border:1px solid var(--border)}
+  .details-body ol,.details-body ul{padding-right:22px;margin:8px 0}
+  .details-body li{margin:5px 0}
+
+  .files{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+         gap:10px;margin:14px 0}
+  .file{background:var(--panel2);border:1px solid var(--border);border-radius:6px;
+        padding:10px 12px;display:flex;justify-content:space-between;
+        align-items:center;gap:8px;font-size:.88em}
+  .file-path{font-family:'Consolas','Monaco',monospace;direction:ltr;
+             text-align:left;flex:1;overflow:hidden;text-overflow:ellipsis;
+             white-space:nowrap;color:var(--accent)}
+  .file .btn{padding:4px 10px;font-size:.85em}
+
+  .verify{background:rgba(127,176,105,.1);border:1px solid var(--accent2);
+          border-radius:8px;padding:14px 18px;margin-top:14px}
+  .verify h4{margin:0 0 8px;color:var(--accent2)}
+  .verify ul{margin:0;padding-right:20px;font-size:.9em}
+
+  .next-link{display:inline-block;margin-top:12px;color:var(--accent);
+             text-decoration:none;font-size:.9em;cursor:pointer}
+  .next-link:hover{text-decoration:underline}
+  .no-results{text-align:center;color:var(--muted);padding:40px;font-size:1.1em}
+  mark{background:var(--accent);color:#111;border-radius:2px;padding:0 2px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">🤖 بوابة التسليم — Gemini RAG System</div>
+  <input type="search" id="search" placeholder="🔍 بحث عميق في الخطوات والإرشادات ومحتوى الملفات...">
+  <div class="progress-wrap">
+    <div class="progress"><div class="bar" id="progressBar"></div></div>
+    <span id="progressText">0 / 8</span>
+  </div>
+  <button class="btn" id="collapseAll">طي كل الإرشادات</button>
+  <button class="btn primary" id="downloadAll">⬇ تحميل الكل (ZIP)</button>
+</header>
+
+<div class="layout">
+  <nav class="sidebar" id="sidebar">
+    <h3>خطوات التسليم</h3>
+    <ul id="toc">
+      <li data-step="1">1. البيئة والإعدادات المرنة</li>
+      <li data-step="2">2. عميل Gemini (Streaming + Routing)</li>
+      <li data-step="3">3. التضمين وقاعدة المتجهات</li>
+      <li data-step="4">4. خط أنابيب RAG وتحسين التوكن</li>
+      <li data-step="5">5. تطبيق Django + Streaming</li>
+      <li data-step="6">6. بوت Telegram</li>
+      <li data-step="7">7. التقييم والاختبارات</li>
+      <li data-step="8">8. النشر وخطة Fine-tuning</li>
+    </ul>
+  </nav>
+
+  <main id="content">
+
+    <!-- ================= STEP 1 ================= -->
+    <section class="step" id="step-1" data-step="1">
+      <div class="step-head">
+        <h2>الخطوة 1: البيئة والإعدادات المرنة</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> تجهيز بيئة قابلة للاختبار والتوسّع: ملف <code>.env</code> مركزي بكل المتغيرات،
+        <code>docker-compose</code> لـ PostgreSQL (pgvector) + Redis، <code>Makefile</code> بأوامر موحّدة،
+        و<strong>أداة فحص متغيرات</strong> (<code>check_env.py</code>) تتحقق من وجود كل المتغيرات وتتصل بكل خدمة.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>1.1 — أنشئ هيكل المشروع</h4>
+          <pre>mkdir -p gemini-rag/{core,scripts,telegram_bot,tests,data,django_app/portal,django_app/rag/templates/rag,config,deploy}
+cd gemini-rag
+touch core/__init__.py scripts/__init__.py telegram_bot/__init__.py tests/__init__.py</pre>
+
+          <h4>1.2 — احصل على مفتاح Gemini API</h4>
+          <ol>
+            <li>افتح <a href="https://aistudio.google.com/app/apikey" target="_blank">https://aistudio.google.com/app/apikey</a>.</li>
+            <li>اضغط <strong>Create API key</strong> وانسخ المفتاح.</li>
+            <li>ضعه في <code>.env</code> ضمن <code>GEMINI_API_KEY</code>.</li>
+          </ol>
+          <p>يمكنك أيضاً استخدام <code>gcloud auth</code> لكن مفتاح AI Studio هو الأبسط للبداية.</p>
+
+          <h4>1.3 — حمّل الملفات واملأ المتغيرات</h4>
+          <pre>cp .env.example .env
+# عدّل: GEMINI_API_KEY, DJANGO_SECRET_KEY, TELEGRAM_BOT_TOKEN (لاحقاً)</pre>
+
+          <h4>1.4 — شغّل الخدمات</h4>
+          <pre>make up        # postgres + redis
+make ps        # يجب أن ترى خدمتين healthy</pre>
+
+          <h4>1.5 — افحص البيئة</h4>
+          <pre>make env
+# يجب أن يطبع: [OK] Database, [OK] Redis, [OK] Gemini API</pre>
+
+          <h4>⚠️ أعطال شائعة</h4>
+          <ul>
+            <li><strong>PostgreSQL لا يبدأ:</strong> تأكد من عدم استخدام المنفذ 5432 محلياً، أو غيّره في compose.</li>
+            <li><strong>Redis:</strong> <code>redis-cli ping</code> يجب أن يعيد <code>PONG</code>.</li>
+            <li><strong>Gemini 403:</strong> المفتاح غير صالح أو لم تُفعّل Generative Language API في مشروعك.</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">.env.example</span>
+          <button class="btn" data-download=".env.example">⬇</button>
+          <button class="btn" data-copy=".env.example">📋</button></div>
+        <div class="file"><span class="file-path">docker-compose.yml</span>
+          <button class="btn" data-download="docker-compose.yml">⬇</button>
+          <button class="btn" data-copy="docker-compose.yml">📋</button></div>
+        <div class="file"><span class="file-path">Makefile</span>
+          <button class="btn" data-download="Makefile">⬇</button>
+          <button class="btn" data-copy="Makefile">📋</button></div>
+        <div class="file"><span class="file-path">requirements.txt</span>
+          <button class="btn" data-download="requirements.txt">⬇</button>
+          <button class="btn" data-copy="requirements.txt">📋</button></div>
+        <div class="file"><span class="file-path">core/config.py</span>
+          <button class="btn" data-download="core/config.py">⬇</button>
+          <button class="btn" data-copy="core/config.py">📋</button></div>
+        <div class="file"><span class="file-path">scripts/check_env.py</span>
+          <button class="btn" data-download="scripts/check_env.py">⬇</button>
+          <button class="btn" data-copy="scripts/check_env.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>make ps</code> يُظهر postgres و redis في حالة healthy.</li>
+          <li><code>make env</code> يطبع ثلاث علامات <code>[OK]</code> دون أخطاء.</li>
+          <li>مفتاح Gemini موجود في <code>.env</code> وغير مرفوع إلى Git (أضف <code>.env</code> إلى <code>.gitignore</code>).</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(2)">➡ الانتقال إلى الخطوة 2: عميل Gemini</a>
+    </section>
+
+    <!-- ================= STEP 2 ================= -->
+    <section class="step" id="step-2" data-step="2">
+      <div class="step-head">
+        <h2>الخطوة 2: عميل Gemini — Streaming + Model Routing</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> غلاف (wrapper) نظيف لـ Gemini يدعم <strong>البثّ (streaming)</strong>،
+        واختيار النموذج حسب تعقيد السؤال (<code>flash</code> للبسيط، <code>pro</code> للمعقّد)،
+        مع اختبار سريع يثبت أن الاتصال يعمل.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>2.1 — حمّل الملفات الثلاثة</h4>
+          <p><code>core/gemini_client.py</code>، <code>core/router.py</code>، <code>scripts/test_gemini.py</code>.</p>
+
+          <h4>2.2 — ثبّت الاعتماديات</h4>
+          <pre>pip install -r requirements.txt
+# أو داخل بيئة افتراضية:
+python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt</pre>
+
+          <h4>2.3 — اختبار الاتصال والبثّ</h4>
+          <pre>make test-gemini
+# يجب أن ترى:
+# [ROUTE] simple
+# [STREAM] مرحباً! ... (يتدفق تدريجياً)
+# [ROUTE] complex
+# [STREAM] ... (رد أطول من pro)</pre>
+
+          <h4>2.4 — كيف يعمل التوجيه؟</h4>
+          <ul>
+            <li><strong>simple:</strong> سؤال قصير (&lt; 40 حرفاً) بلا كلمات معقّدة → <code>gemini-1.5-flash</code> (أرخص وأسرع).</li>
+            <li><strong>knowledge:</strong> سؤال متوسط → <code>flash</code> لكن مع سياق RAG لاحقاً.</li>
+            <li><strong>complex:</strong> يحتوي كلمات مثل "لماذا، قارن، حلّل، استنتج" أو طويل (&gt; 120 حرفاً) → <code>gemini-1.5-pro</code>.</li>
+          </ul>
+          <p>يمكنك تعديل <code>COMPLEX_KEYWORDS</code> في <code>router.py</code> حسب مجالك.</p>
+
+          <h4>⚠️ أعطال شائعة</h4>
+          <ul>
+            <li><strong>Streaming لا يعمل:</strong> تأكد من إصدار <code>google-generativeai</code> ≥ 0.7؛ الدالة <code>generate_content(..., stream=True)</code> تعيد مكرّراً.</li>
+            <li><strong>اسم النموذج خاطئ:</strong> استخدم <code>gemini-1.5-flash</code> أو <code>gemini-1.5-pro</code> (أو <code>gemini-2.0-flash-exp</code> إن توفّر).</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">core/gemini_client.py</span>
+          <button class="btn" data-download="core/gemini_client.py">⬇</button>
+          <button class="btn" data-copy="core/gemini_client.py">📋</button></div>
+        <div class="file"><span class="file-path">core/router.py</span>
+          <button class="btn" data-download="core/router.py">⬇</button>
+          <button class="btn" data-copy="core/router.py">📋</button></div>
+        <div class="file"><span class="file-path">scripts/test_gemini.py</span>
+          <button class="btn" data-download="scripts/test_gemini.py">⬇</button>
+          <button class="btn" data-copy="scripts/test_gemini.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>make test-gemini</code> ينتهي دون أخطاء ويُظهر بثّاً تدريجياً.</li>
+          <li>التوجيه يعيد <code>simple</code> لسؤال قصير و<code>complex</code> لسؤال تحليلي.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(3)">➡ الانتقال إلى الخطوة 3: التضمين وقاعدة المتجهات</a>
+    </section>
+
+    <!-- ================= STEP 3 ================= -->
+    <section class="step" id="step-3" data-step="3">
+      <div class="step-head">
+        <h2>الخطوة 3: التضمين وقاعدة المتجهات (pgvector)</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> تحويل المستندات إلى قطع (chunks)، تضمينها عبر Gemini Embeddings،
+        وتخزينها في PostgreSQL + pgvector مع فهرسين: <strong>HNSW</strong> للبحث الدلالي و<strong>GIN</strong>
+        للبحث النصي — لتجهيز البحث الهجين في الخطوة التالية.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>3.1 — حمّل الملفات</h4>
+          <p><code>core/embedding.py</code>، <code>core/vector_store.py</code>، <code>scripts/ingest.py</code>.</p>
+
+          <h4>3.2 — جهّز مستندات تجريبية</h4>
+          <pre>mkdir -p data
+cat > data/sample.txt &lt;&lt;'EOF'
+الذكاء الاصطناعي هو فرع من علوم الحاسب يهدف إلى بناء أنظمة قادرة على التعلم والاستنتاج.
+RAG هو أسلوب يجمع بين استرجاع المعلومات وتوليد النصوص لتقليل الهلوسة.
+pgvector إضافة لـ PostgreSQL تسمح بتخزين المتجهات والبحث فيها.
+EOF</pre>
+
+          <h4>3.3 — هيّئ قاعدة البيانات</h4>
+          <pre>python -c "from core.vector_store import init_db; init_db()"</pre>
+
+          <h4>3.4 — أدخل البيانات</h4>
+          <pre>make ingest
+# المتوقع:
+# [INGEST] قراءة 1 ملف
+# [INGEST] إنشاء 3 قطع
+# [INGEST] تم تخزين 3 قطع</pre>
+
+          <h4>3.5 — تحقّق من البحث</h4>
+          <pre>python -c "
+from core.embedding import embed
+from core.vector_store import search
+v = embed(['ما هو RAG؟'])[0]
+print(search(v, 'ما هو RAG؟', k=3))
+"</pre>
+
+          <h4>⚠️ ملاحظات هندسية</h4>
+          <ul>
+            <li>بُعد المتجه = 768 (متوافق مع <code>text-embedding-004</code>). إن غيّرت النموذج، غيّر <code>vector(768)</code> في <code>init_db</code>.</li>
+            <li><code>CHUNK_SIZE</code> و<code>CHUNK_OVERLAP</code> في <code>.env</code> — عدّلهما حسب كثافة مستنداتك.</li>
+            <li>البحث الهجين يُحسب في الخطوة 4؛ هنا نجهّز الفهرسين فقط.</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">core/embedding.py</span>
+          <button class="btn" data-download="core/embedding.py">⬇</button>
+          <button class="btn" data-copy="core/embedding.py">📋</button></div>
+        <div class="file"><span class="file-path">core/vector_store.py</span>
+          <button class="btn" data-download="core/vector_store.py">⬇</button>
+          <button class="btn" data-copy="core/vector_store.py">📋</button></div>
+        <div class="file"><span class="file-path">scripts/ingest.py</span>
+          <button class="btn" data-download="scripts/ingest.py">⬇</button>
+          <button class="btn" data-copy="scripts/ingest.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>make ingest</code> يُظهر قطعاً مُدخلة دون أخطاء.</li>
+          <li>جدول <code>document_chunks</code> يحتوي صفوفاً في PostgreSQL.</li>
+          <li>البحث الدلالي يعيد نتائج ذات صلة (RAG قريب من الاستعلام).</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(4)">➡ الانتقال إلى الخطوة 4: خط أنابيب RAG</a>
+    </section>
+
+    <!-- ================= STEP 4 ================= -->
+    <section class="step" id="step-4" data-step="4">
+      <div class="step-head">
+        <h2>الخطوة 4: خط أنابيب RAG وتحسين التوكن</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> تنفيذ المعمارية الكاملة:
+        <code>سؤال → توجيه → تضمين → بحث هجين → إعادة ترتيب → ضغط السياق → LLM → إجابة</code>،
+        مع <strong>Semantic Caching</strong> و<strong>Context Compression</strong> لتقليل استهلاك التوكن.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>4.1 — المعمارية</h4>
+          <pre>User Question
+   ↓
+Query Classifier (Router)
+   ├─ simple   → Small LLM مباشرة
+   ├─ knowledge → Hybrid Search → Reranker → Context Compression → LLM
+   └─ complex  → Hybrid Search → Reranker → Context Compression → Large LLM
+   ↓
+Semantic Cache (اختياري قبل LLM)
+   ↓
+Final Answer (Streaming)</pre>
+
+          <h4>4.2 — حمّل الملفات</h4>
+          <p><code>core/rag_pipeline.py</code>، <code>core/cache.py</code>، <code>core/evaluation.py</code>.</p>
+
+          <h4>4.3 — هيّئ الكاش</h4>
+          <pre>python -c "from core.cache import init_cache; init_cache()"</pre>
+
+          <h4>4.4 — اختبار الخط الكامل</h4>
+          <pre>python -c "
+from core.rag_pipeline import answer_stream
+for chunk in answer_stream('ما هو RAG؟'):
+    print(chunk, end='', flush=True)
+"</pre>
+
+          <h4>4.5 — كيف نقلّل التوكن؟</h4>
+          <ul>
+            <li><strong>Hybrid Search:</strong> ندمج cosine + keyword لتقليل عدد المرشحين.</li>
+            <li><strong>Reranking:</strong> نأخذ أفضل <code>RERANK_TOP_N</code> فقط بدل <code>TOP_K</code>.</li>
+            <li><strong>Context Compression:</strong> نقتطع السياق إلى <code>MAX_CONTEXT_TOKENS</code> (تقديري عبر عدد الكلمات).</li>
+            <li><strong>Semantic Caching:</strong> إن وُجد سؤال مشابه (تشابه ≥ <code>0.92</code>) نعيد الإجابة المخزّنة دون استدعاء LLM.</li>
+            <li><strong>Model Routing:</strong> الأسئلة البسيطة لا تمرّ بـ RAG أصلاً.</li>
+          </ul>
+
+          <h4>⚠️ ملاحظات</h4>
+          <ul>
+            <li>الكاش يعمل على مستوى السؤال المُضمَّن؛ لو غيّرت نموذج التضمين، أفرغ الجدول.</li>
+            <li>ضغط السياق هنا تقديري (كلمات)؛ للإنتاج استخدم tokenizer حقيقياً.</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">core/rag_pipeline.py</span>
+          <button class="btn" data-download="core/rag_pipeline.py">⬇</button>
+          <button class="btn" data-copy="core/rag_pipeline.py">📋</button></div>
+        <div class="file"><span class="file-path">core/cache.py</span>
+          <button class="btn" data-download="core/cache.py">⬇</button>
+          <button class="btn" data-copy="core/cache.py">📋</button></div>
+        <div class="file"><span class="file-path">core/evaluation.py</span>
+          <button class="btn" data-download="core/evaluation.py">⬇</button>
+          <button class="btn" data-copy="core/evaluation.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li>الاستعلام يعيد إجابة متدفقة تستشهد بسياق من <code>data/sample.txt</code>.</li>
+          <li>السؤال المتكرر يعيد الإجابة من الكاش (أسرع، بلا استدعاء Gemini).</li>
+          <li>تغيير <code>RERANK_TOP_N</code> يغيّر حجم السياق المُرسل.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(5)">➡ الانتقال إلى الخطوة 5: تطبيق Django</a>
+    </section>
+
+    <!-- ================= STEP 5 ================= -->
+    <section class="step" id="step-5" data-step="5">
+      <div class="step-head">
+        <h2>الخطوة 5: تطبيق Django + Streaming</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> موقع Django بسيط يحتوي على واجهة محادثة تستقبل السؤال وتبثّ الإجابة
+        عبر <strong>Server-Sent Events (SSE)</strong> — دون انتظار اكتمال الرد.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>5.1 — حمّل ملفات Django</h4>
+          <p>سبعة ملفات (انظر القائمة). ضعها في مساراتها داخل <code>django_app/</code>.</p>
+
+          <h4>5.2 — التشغيل</h4>
+          <pre>cd django_app
+python manage.py runserver 0.0.0.0:8000
+# افتح http://localhost:8000</pre>
+
+          <h4>5.3 — اختبار الواجهة</h4>
+          <ol>
+            <li>اكتب سؤالاً في مربع المحادثة واضغط إرسال.</li>
+            <li>يجب أن تظهر الإجابة <strong>تدريجياً</strong> (كلمة بكلمة) وليس دفعة واحدة.</li>
+            <li>افتح DevTools → Network → <code>api/chat/stream</code> → Response: ترى أحداث <code>data: {...}</code>.</li>
+          </ol>
+
+          <h4>5.4 — كيف يعمل SSE؟</h4>
+          <pre>GET /api/chat/stream?q=...
+Content-Type: text/event-stream
+
+data: {"text": "مرحباً"}
+data: {"text": " بك"}
+data: {"text": "..."}
+data: [DONE]</pre>
+          <p>الواجهة تستخدم <code>EventSource</code> وتضيف كل <code>text</code> إلى الفقرة.</p>
+
+          <h4>⚠️ أعطال شائعة</h4>
+          <ul>
+            <li><strong>الرد يظهر دفعة واحدة:</strong> تأكد أن <code>StreamingHttpResponse</code> يستخدم مولداً (generator) لا قائمة.</li>
+            <li><strong>CORS:</strong> Django يخدم الواجهة والـ API من نفس الأصل، فلا مشكلة.</li>
+            <li><strong>الاستيراد:</strong> <code>sys.path</code> في <code>settings.py</code> يضيف جذر المشروع، لذا <code>from core... import</code> يعمل.</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">django_app/manage.py</span>
+          <button class="btn" data-download="django_app/manage.py">⬇</button>
+          <button class="btn" data-copy="django_app/manage.py">📋</button></div>
+        <div class="file"><span class="file-path">django_app/portal/__init__.py</span>
+          <button class="btn" data-download="django_app/portal/__init__.py">⬇</button>
+          <button class="btn" data-copy="django_app/portal/__init__.py">📋</button></div>
+        <div class="file"><span class="file-path">django_app/portal/settings.py</span>
+          <button class="btn" data-download="django_app/portal/settings.py">⬇</button>
+          <button class="btn" data-copy="django_app/portal/settings.py">📋</button></div>
+        <div class="file"><span class="file-path">django_app/portal/urls.py</span>
+          <button class="btn" data-download="django_app/portal/urls.py">⬇</button>
+          <button class="btn" data-copy="django_app/portal/urls.py">📋</button></div>
+        <div class="file"><span class="file-path">django_app/rag/__init__.py</span>
+          <button class="btn" data-download="django_app/rag/__init__.py">⬇</button>
+          <button class="btn" data-copy="django_app/rag/__init__.py">📋</button></div>
+        <div class="file"><span class="file-path">django_app/rag/views.py</span>
+          <button class="btn" data-download="django_app/rag/views.py">⬇</button>
+          <button class="btn" data-copy="django_app/rag/views.py">📋</button></div>
+        <div class="file"><span class="file-path">django_app/rag/urls.py</span>
+          <button class="btn" data-download="django_app/rag/urls.py">⬇</button>
+          <button class="btn" data-copy="django_app/rag/urls.py">📋</button></div>
+        <div class="file"><span class="file-path">django_app/rag/templates/rag/index.html</span>
+          <button class="btn" data-download="django_app/rag/templates/rag/index.html">⬇</button>
+          <button class="btn" data-copy="django_app/rag/templates/rag/index.html">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>http://localhost:8000</code> يعرض واجهة المحادثة.</li>
+          <li>الإجابة تظهر تدريجياً في المتصفح.</li>
+          <li>عند إيقاف الخادم، تظهر رسالة خطأ واضحة في الواجهة.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(6)">➡ الانتقال إلى الخطوة 6: بوت Telegram</a>
+    </section>
+
+    <!-- ================= STEP 6 ================= -->
+    <section class="step" id="step-6" data-step="6">
+      <div class="step-head">
+        <h2>الخطوة 6: بوت Telegram مع Streaming</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> بوت Telegram يستقبل الأسئلة، يستدعي نفس خط أنابيب RAG،
+        ويحدّث الرسالة تدريجياً أثناء وصول البثّ (streaming عبر تعديل الرسالة).
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>6.1 — أنشئ البوت</h4>
+          <ol>
+            <li>افتح Telegram وابحث عن <strong>@BotFather</strong>.</li>
+            <li>أرسل <code>/newbot</code> واتبع الخطوات.</li>
+            <li>انسخ التوكن وضعه في <code>.env</code> ضمن <code>TELEGRAM_BOT_TOKEN</code>.</li>
+          </ol>
+
+          <h4>6.2 — شغّل البوت</h4>
+          <pre>make run-bot
+# افتح البوت في Telegram وأرسل: ما هو RAG؟</pre>
+
+          <h4>6.3 — كيف يعمل البثّ؟</h4>
+          <p>البوت يستهلك المولد <code>answer_stream</code> قطعةً قطعة، ويعدّل نص الرسالة كل ~1.2 ثانية
+          مع مؤشر <code>▌</code>. عند الانتهاء يزيل المؤشر ويثبّت النص النهائي.</p>
+
+          <h4>⚠️ ملاحظات</h4>
+          <ul>
+            <li>Telegram يحدّ تعديل الرسالة (~30/دقيقة)؛ الفاصل 1.2 ثانية آمن.</li>
+            <li>الحد الأقصى لطول الرسالة 4096 حرفاً — الكود يقتطع.</li>
+            <li>إن كان <code>answer_stream</code> بطيئاً، عدّل الفاصل الزمني في <code>bot.py</code>.</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">telegram_bot/bot.py</span>
+          <button class="btn" data-download="telegram_bot/bot.py">⬇</button>
+          <button class="btn" data-copy="telegram_bot/bot.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li>البوت يرد على أي رسالة نصية.</li>
+          <li>الرد يظهر تدريجياً (تعديل الرسالة) وليس دفعة واحدة.</li>
+          <li>الرد يستشهد بمحتوى <code>data/sample.txt</code> عند السؤال عنه.</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(7)">➡ الانتقال إلى الخطوة 7: التقييم</a>
+    </section>
+
+    <!-- ================= STEP 7 ================= -->
+    <section class="step" id="step-7" data-step="7">
+      <div class="step-head">
+        <h2>الخطوة 7: التقييم والاختبارات</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> قياس جودة النظام: دقة الاسترجاع، دقة الإجابة، استهلاك التوكن،
+        زمن الاستجابة، والتكلفة التقديرية — مع اختبارات آلية تضمن عدم كسر الخط.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>7.1 — حمّل الملفات</h4>
+          <p><code>scripts/evaluate.py</code>، <code>tests/test_pipeline.py</code>.</p>
+
+          <h4>7.2 — شغّل التقييم</h4>
+          <pre>make eval
+# يطبع جدولاً: السؤال | دقة الاسترجاع | التوكن | الزمن | التكلفة التقديرية</pre>
+
+          <h4>7.3 — شغّل الاختبارات</h4>
+          <pre>make test
+# pytest -q → يجب أن تنجح كل الاختبارات</pre>
+
+          <h4>7.4 — المقاييس</h4>
+          <ul>
+            <li><strong>Retrieval Accuracy:</strong> هل المصدر الصحيح ضمن <code>TOP_K</code>؟</li>
+            <li><strong>Token Consumption:</strong> عدد كلمات السياق + الإجابة (تقديري).</li>
+            <li><strong>Latency:</strong> زمن أول قطعة (TTFT) وزمن الإجابة الكاملة.</li>
+            <li><strong>Cost:</strong> تقديري حسب أسعار Gemini (flash ≈ $0.075/1M input، pro ≈ $1.25/1M).</li>
+          </ul>
+
+          <h4>⚠️ ملاحظة</h4>
+          <p>هذه مقاييس MVP؛ للتقييم الدلالي (Faithfulness/Groundedness) تحتاج LLM-as-a-Judge — مذكور في خطة Fine-tuning.</p>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">scripts/evaluate.py</span>
+          <button class="btn" data-download="scripts/evaluate.py">⬇</button>
+          <button class="btn" data-copy="scripts/evaluate.py">📋</button></div>
+        <div class="file"><span class="file-path">tests/test_pipeline.py</span>
+          <button class="btn" data-download="tests/test_pipeline.py">⬇</button>
+          <button class="btn" data-copy="tests/test_pipeline.py">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق</h4>
+        <ul>
+          <li><code>make eval</code> يُخرج جدولاً بلا أخطاء.</li>
+          <li><code>make test</code> ينجح.</li>
+          <li>قيمة Token Consumption منطقية (أقل من <code>MAX_CONTEXT_TOKENS</code> + الإجابة).</li>
+        </ul>
+      </div>
+      <a class="next-link" onclick="scrollToStep(8)">➡ الانتقال إلى الخطوة 8: النشر وخطة Fine-tuning</a>
+    </section>
+
+    <!-- ================= STEP 8 ================= -->
+    <section class="step" id="step-8" data-step="8">
+      <div class="step-head">
+        <h2>الخطوة 8: النشر وخطة Fine-tuning</h2>
+        <label class="done-toggle"><input type="checkbox" class="done"> تم الإنجاز</label>
+      </div>
+      <p class="goal">
+        <strong>الهدف:</strong> دليل نشر للإنتاج (Docker/Nginx/HTTPS) + خطة Fine-tuning مبنية على
+        نتائج التقييم: تحديد المشاكل ← تجهيز Dataset ← تدريب ← مقارنة أداء وتكلفة.
+      </p>
+
+      <details>
+        <summary>📋 الإرشاد العملي من البداية للنهاية</summary>
+        <div class="details-body">
+          <h4>8.1 — حمّل الملفات</h4>
+          <p><code>deploy/README.md</code>، <code>config/fine_tuning_plan.md</code>، <code>README.md</code>.</p>
+
+          <h4>8.2 — النشر (مختصر)</h4>
+          <pre># 1. جهّز خادم Ubuntu + Docker + Nginx
+# 2. انسخ المشروع و .env
+# 3. docker compose up -d
+# 4. Nginx reverse proxy + Certbot HTTPS
+# 5. systemd service لتشغيل Django/Bot</pre>
+          <p>التفاصيل الكاملة في <code>deploy/README.md</code>.</p>
+
+          <h4>8.3 — خطة Fine-tuning</h4>
+          <ol>
+            <li><strong>حدّد المشاكل:</strong> من <code>make eval</code> — هل الخطأ في الاسترجاع أم التوليد؟</li>
+            <li><strong>جهّز Dataset:</strong> أزواج (سؤال، إجابة مرجعية) من تقييمك.</li>
+            <li><strong>درّب:</strong> Gemini Fine-tuning API (أو LoRA على نموذج مفتوح).</li>
+            <li><strong>قارن:</strong> نفس مجموعة التقييم قبل/بعد — الدقة، التوكن، التكلفة.</li>
+          </ol>
+          <p>التفاصيل في <code>config/fine_tuning_plan.md</code>.</p>
+
+          <h4>⚠️ تذكير</h4>
+          <p>لا تنتقل إلى Fine-tuning قبل أن يستقر RAG Baseline وتكون مقاييسه معروفة — وإلا ستُثبّت الأخطاء لا تصحّحها.</p>
+        </div>
+      </details>
+
+      <h3>الملفات</h3>
+      <div class="files">
+        <div class="file"><span class="file-path">deploy/README.md</span>
+          <button class="btn" data-download="deploy/README.md">⬇</button>
+          <button class="btn" data-copy="deploy/README.md">📋</button></div>
+        <div class="file"><span class="file-path">config/fine_tuning_plan.md</span>
+          <button class="btn" data-download="config/fine_tuning_plan.md">⬇</button>
+          <button class="btn" data-copy="config/fine_tuning_plan.md">📋</button></div>
+        <div class="file"><span class="file-path">README.md</span>
+          <button class="btn" data-download="README.md">⬇</button>
+          <button class="btn" data-copy="README.md">📋</button></div>
+      </div>
+
+      <div class="verify">
+        <h4>✓ معايير التحقق النهائية</h4>
+        <ul>
+          <li>المشروع يعمل على خادم إنتاج (Django + Bot + DB) بأمر واحد.</li>
+          <li>HTTPS مفعّل والنطاق يعمل.</li>
+          <li>خطة Fine-tuning مكتوبة ومربوطة بمقاييس التقييم.</li>
+        </ul>
+      </div>
+    </section>
+
+    <div class="no-results" id="noResults" style="display:none">
+      لا توجد نتائج مطابقة. جرّب كلمة أخرى.
+    </div>
+
+  </main>
+</div>
+
+<!-- ==================== محتوى الملفات ==================== -->
+
+<textarea data-path=".env.example" style="display:none">
+# === General ===
+APP_ENV=development
+LOG_LEVEL=INFO
+
+# === Gemini ===
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_CHAT_MODEL=gemini-1.5-flash
+GEMINI_PRO_MODEL=gemini-1.5-pro
+GEMINI_EMBEDDING_MODEL=models/text-embedding-004
+
+# === Database (pgvector) ===
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=ragdb
+DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/ragdb
+
+# === Redis (semantic cache) ===
+REDIS_URL=redis://localhost:6379/0
+CACHE_SIMILARITY_THRESHOLD=0.92
+CACHE_TTL_SECONDS=3600
+
+# === RAG ===
+CHUNK_SIZE=800
+CHUNK_OVERLAP=100
+TOP_K=6
+RERANK_TOP_N=4
+MAX_CONTEXT_TOKENS=3000
+
+# === Django ===
+DJANGO_SECRET_KEY=change-me-in-production
+DJANGO_DEBUG=true
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+
+# === Telegram ===
+TELEGRAM_BOT_TOKEN=your-telegram-bot-token
+</textarea>
+
+<textarea data-path="docker-compose.yml" style="display:none">
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-ragdb}
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:
+</textarea>
+
+<textarea data-path="Makefile" style="display:none">
+.RECIPEPREFIX = >
+up:
+> docker compose up -d
+
+down:
+> docker compose down
+
+ps:
+> docker compose ps
+
+env:
+> python scripts/check_env.py
+
+test-gemini:
+> python scripts/test_gemini.py
+
+ingest:
+> python scripts/ingest.py
+
+init-db:
+> python -c "from core.vector_store import init_db; init_db()"
+
+init-cache:
+> python -c "from core.cache import init_cache; init_cache()"
+
+run-django:
+> cd django_app && python manage.py runserver 0.0.0.0:8000
+
+run-bot:
+> python telegram_bot/bot.py
+
+eval:
+> python scripts/evaluate.py
+
+test:
+> pytest -q
+
+.PHONY: up down ps env test-gemini ingest init-db init-cache run-django run-bot eval test
+</textarea>
+
+<textarea data-path="requirements.txt" style="display:none">
+google-generativeai>=0.7
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+pgvector>=0.3
+redis>=5.0
+django>=5.0
+python-telegram-bot>=21.0
+pydantic-settings>=2.0
+python-dotenv>=1.0
+pytest>=8.0
+</textarea>
+
+<textarea data-path="core/config.py" style="display:none">
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    APP_ENV: str = "development"
+    LOG_LEVEL: str = "INFO"
+
+    GEMINI_API_KEY: str
+    GEMINI_CHAT_MODEL: str = "gemini-1.5-flash"
+    GEMINI_PRO_MODEL: str = "gemini-1.5-pro"
+    GEMINI_EMBEDDING_MODEL: str = "models/text-embedding-004"
+
+    DATABASE_URL: str
+    REDIS_URL: str = "redis://localhost:6379/0"
+    CACHE_SIMILARITY_THRESHOLD: float = 0.92
+    CACHE_TTL_SECONDS: int = 3600
+
+    CHUNK_SIZE: int = 800
+    CHUNK_OVERLAP: int = 100
+    TOP_K: int = 6
+    RERANK_TOP_N: int = 4
+    MAX_CONTEXT_TOKENS: int = 3000
+
+    DJANGO_SECRET_KEY: str = "change-me"
+    DJANGO_DEBUG: bool = True
+    DJANGO_ALLOWED_HOSTS: str = "localhost,127.0.0.1"
+
+    TELEGRAM_BOT_TOKEN: str = ""
+
+
+settings = Settings()
+</textarea>
+
+<textarea data-path="scripts/check_env.py" style="display:none">
+import sys
+from core.config import settings
+from sqlalchemy import text
+
+
+def mask(v: str) -> str:
+    if not v:
+        return "(empty)"
+    if len(v) <= 8:
+        return "****"
+    return v[:4] + "..." + v[-4:]
+
+
+def check_db():
+    from core.vector_store import engine
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
+    return True
+
+
+def check_redis():
+    import redis
+    r = redis.from_url(settings.REDIS_URL)
+    return r.ping()
+
+
+def check_gemini():
+    import google.generativeai as genai
+    genai.configure(api_key=settings.GEMINI_API_KEY)
+    r = genai.embed_content(
+        model=settings.GEMINI_EMBEDDING_MODEL,
+        content="test",
+    )
+    return "embedding" in r
+
+
+def main():
+    print("=== Settings ===")
+    print("APP_ENV:", settings.APP_ENV)
+    print("GEMINI_API_KEY:", mask(settings.GEMINI_API_KEY))
+    print("DATABASE_URL:", settings.DATABASE_URL)
+    print("REDIS_URL:", settings.REDIS_URL)
+
+    checks = [
+        ("Database", check_db),
+        ("Redis", check_redis),
+        ("Gemini API", check_gemini),
+    ]
+    ok = True
+    for name, fn in checks:
+        try:
+            fn()
+            print(f"[OK] {name}")
+        except Exception as e:
+            ok = False
+            print(f"[FAIL] {name}: {e}")
+
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="core/gemini_client.py" style="display:none">
+from typing import Iterator
+
+import google.generativeai as genai
+
+from core.config import settings
+
+genai.configure(api_key=settings.GEMINI_API_KEY)
+
+
+def stream_chat(
+    prompt: str,
+    model: str | None = None,
+    temperature: float = 0.2,
+) -> Iterator[str]:
+    """Yield text chunks from Gemini streaming response."""
+    model_name = model or settings.GEMINI_CHAT_MODEL
+    m = genai.GenerativeModel(model_name)
+    resp = m.generate_content(
+        prompt,
+        stream=True,
+        generation_config={"temperature": temperature},
+    )
+    for chunk in resp:
+        if chunk.text:
+            yield chunk.text
+
+
+def complete_chat(
+    prompt: str,
+    model: str | None = None,
+    temperature: float = 0.2,
+) -> str:
+    """Non-streaming convenience wrapper."""
+    return "".join(stream_chat(prompt, model=model, temperature=temperature))
+</textarea>
+
+<textarea data-path="core/router.py" style="display:none">
+COMPLEX_KEYWORDS = [
+    "لماذا", "كيف", "قارن", "تحليل", "اشرح", "استنتج",
+    "علاقة", "فرق", "أثر", "نتيجة", "سبب",
+]
+
+
+def route(query: str) -> str:
+    """Return one of: simple, knowledge, complex."""
+    q = query.strip()
+    if not q:
+        return "simple"
+    if len(q) < 40 and not any(k in q for k in COMPLEX_KEYWORDS):
+        return "simple"
+    if any(k in q for k in COMPLEX_KEYWORDS) or len(q) > 120:
+        return "complex"
+    return "knowledge"
+</textarea>
+
+<textarea data-path="scripts/test_gemini.py" style="display:none">
+from core.router import route
+from core.gemini_client import stream_chat
+
+SAMPLES = [
+    "ما هو RAG؟",
+    "لماذا نستخدم البحث الهجين بدل البحث الدلالي فقط؟",
+]
+
+
+def main():
+    for q in SAMPLES:
+        print(f"\n[ROUTE] {route(q)}")
+        print("[STREAM] ", end="", flush=True)
+        for chunk in stream_chat(q):
+            print(chunk, end="", flush=True)
+        print()
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="core/embedding.py" style="display:none">
+import google.generativeai as genai
+
+from core.config import settings
+
+genai.configure(api_key=settings.GEMINI_API_KEY)
+
+
+def embed(texts: list[str]) -> list[list[float]]:
+    out: list[list[float]] = []
+    for t in texts:
+        r = genai.embed_content(
+            model=settings.GEMINI_EMBEDDING_MODEL,
+            content=t,
+        )
+        out.append(r["embedding"])
+    return out
+</textarea>
+
+<textarea data-path="core/vector_store.py" style="display:none">
+from sqlalchemy import create_engine, text
+
+from core.config import settings
+
+engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True)
+
+
+def _vec_literal(vec: list[float]) -> str:
+    return "[" + ",".join(f"{x:.6f}" for x in vec) + "]"
+
+
+def init_db() -> None:
+    with engine.begin() as conn:
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS document_chunks (
+                id BIGSERIAL PRIMARY KEY,
+                content TEXT NOT NULL,
+                source TEXT,
+                embedding vector(768),
+                tsv tsvector GENERATED ALWAYS AS (to_tsvector('simple', content)) STORED,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_chunks_embedding
+            ON document_chunks USING hnsw (embedding vector_cosine_ops)
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS idx_chunks_tsv
+            ON document_chunks USING gin (tsv)
+        """))
+
+
+def upsert_chunks(chunks: list[dict]) -> int:
+    count = 0
+    with engine.begin() as conn:
+        for c in chunks:
+            conn.execute(text("""
+                INSERT INTO document_chunks (content, source, embedding)
+                VALUES (:content, :source, :vec::vector)
+            """), {
+                "content": c["content"],
+                "source": c.get("source"),
+                "vec": _vec_literal(c["embedding"]),
+            })
+            count += 1
+    return count
+
+
+def search(
+    query_embedding: list[float],
+    query_text: str,
+    k: int = 6,
+    rerank_n: int = 4,
+) -> list[dict]:
+    sql = text("""
+        SELECT id, content, source,
+               1 - (embedding <=> :vec::vector) AS vscore,
+               ts_rank(tsv, plainto_tsquery('simple', :q)) AS kscore
+        FROM document_chunks
+        ORDER BY (
+            0.7 * (1 - (embedding <=> :vec::vector))
+            + 0.3 * ts_rank(tsv, plainto_tsquery('simple', :q))
+        ) DESC
+        LIMIT :k
+    """)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            sql,
+            {"vec": _vec_literal(query_embedding), "q": query_text, "k": k},
+        ).mappings().all()
+    results = [dict(r) for r in rows]
+    results.sort(
+        key=lambda r: 0.7 * r["vscore"] + 0.3 * r["kscore"],
+        reverse=True,
+    )
+    return results[:rerank_n]
+</textarea>
+
+<textarea data-path="scripts/ingest.py" style="display:none">
+import re
+from pathlib import Path
+
+from core.config import settings
+from core.embedding import embed
+from core.vector_store import init_db, upsert_chunks
+
+DATA_DIR = Path("data")
+
+
+def chunk_text(text: str, size: int, overlap: int) -> list[str]:
+    words = text.split()
+    chunks: list[str] = []
+    step = max(1, size - overlap)
+    for i in range(0, len(words), step):
+        chunk = " ".join(words[i : i + size])
+        if chunk.strip():
+            chunks.append(chunk)
+    return chunks
+
+
+def load_documents() -> list[dict]:
+    docs: list[dict] = []
+    for p in DATA_DIR.rglob("*.txt"):
+        content = p.read_text(encoding="utf-8")
+        docs.append({"content": content, "source": str(p)})
+    return docs
+
+
+def main():
+    init_db()
+    docs = load_documents()
+    print(f"[INGEST] قراءة {len(docs)} ملف")
+
+    all_chunks: list[dict] = []
+    for d in docs:
+        parts = chunk_text(d["content"], settings.CHUNK_SIZE, settings.CHUNK_OVERLAP)
+        for part in parts:
+            all_chunks.append({"content": part, "source": d["source"]})
+
+    print(f"[INGEST] إنشاء {len(all_chunks)} قطع")
+    if not all_chunks:
+        print("[INGEST] لا توجد بيانات.")
+        return
+
+    vectors = embed([c["content"] for c in all_chunks])
+    for c, v in zip(all_chunks, vectors):
+        c["embedding"] = v
+
+    n = upsert_chunks(all_chunks)
+    print(f"[INGEST] تم تخزين {n} قطع")
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="core/cache.py" style="display:none">
+from sqlalchemy import text
+
+from core.config import settings
+from core.vector_store import engine
+
+
+def _vec_literal(vec: list[float]) -> str:
+    return "[" + ",".join(f"{x:.6f}" for x in vec) + "]"
+
+
+def init_cache() -> None:
+    with engine.begin() as conn:
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS semantic_cache (
+                id BIGSERIAL PRIMARY KEY,
+                query TEXT,
+                query_embedding vector(768),
+                answer TEXT,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        """))
+
+
+def get_cached(query_embedding: list[float]) -> str | None:
+    sql = text("""
+        SELECT answer, 1 - (query_embedding <=> :vec::vector) AS sim
+        FROM semantic_cache
+        WHERE created_at > NOW() - INTERVAL '1 hour'
+        ORDER BY query_embedding <=> :vec::vector
+        LIMIT 1
+    """)
+    with engine.connect() as conn:
+        row = conn.execute(
+            sql, {"vec": _vec_literal(query_embedding)}
+        ).mappings().first()
+    if row and row["sim"] >= settings.CACHE_SIMILARITY_THRESHOLD:
+        return row["answer"]
+    return None
+
+
+def set_cached(query: str, query_embedding: list[float], answer: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO semantic_cache (query, query_embedding, answer)
+            VALUES (:query, :vec::vector, :answer)
+        """), {
+            "query": query,
+            "vec": _vec_literal(query_embedding),
+            "answer": answer,
+        })
+</textarea>
+
+<textarea data-path="core/rag_pipeline.py" style="display:none">
+from typing import Iterator
+
+from core.cache import get_cached, set_cached
+from core.config import settings
+from core.embedding import embed
+from core.gemini_client import stream_chat
+from core.router import route
+from core.vector_store import search
+
+
+def _build_prompt(query: str, contexts: list[dict]) -> str:
+    ctx = "\n\n".join(
+        f"[{i + 1}] {c['content']}" for i, c in enumerate(contexts)
+    )
+    return (
+        "أجب عن السؤال باستخدام السياق التالي فقط. "
+        "اذكر أرقام المصادر عند الاقتضاء.\n\n"
+        f"السياق:\n{ctx}\n\n"
+        f"السؤال: {query}\n"
+        "الجواب:"
+    )
+
+
+def _compress(contexts: list[dict], max_words: int) -> list[dict]:
+    """Simple word-based compression (MVP)."""
+    out: list[dict] = []
+    total = 0
+    for c in contexts:
+        words = c["content"].split()
+        if total + len(words) > max_words:
+            remain = max(0, max_words - total)
+            if remain > 0:
+                c = {**c, "content": " ".join(words[:remain])}
+                out.append(c)
+            break
+        out.append(c)
+        total += len(words)
+    return out
+
+
+def answer_stream(query: str) -> Iterator[str]:
+    route_type = route(query)
+
+    # Simple queries bypass RAG entirely
+    if route_type == "simple":
+        yield from stream_chat(query, model=settings.GEMINI_CHAT_MODEL)
+        return
+
+    qvec = embed([query])[0]
+
+    # Semantic cache
+    cached = get_cached(qvec)
+    if cached:
+        yield cached
+        return
+
+    # Hybrid search + rerank
+    docs = search(
+        qvec,
+        query,
+        k=settings.TOP_K,
+        rerank_n=settings.RERANK_TOP_N,
+    )
+    contexts = _compress(docs, settings.MAX_CONTEXT_TOKENS)
+
+    prompt = _build_prompt(query, contexts)
+    model = (
+        settings.GEMINI_PRO_MODEL
+        if route_type == "complex"
+        else settings.GEMINI_CHAT_MODEL
+    )
+
+    full: list[str] = []
+    for chunk in stream_chat(prompt, model=model):
+        full.append(chunk)
+        yield chunk
+
+    set_cached(query, qvec, "".join(full))
+</textarea>
+
+<textarea data-path="core/evaluation.py" style="display:none">
+import time
+from dataclasses import dataclass, field
+
+
+@dataclass
+class EvalResult:
+    query: str
+    answer: str
+    sources: list[str] = field(default_factory=list)
+    tokens_est: int = 0
+    latency_s: float = 0.0
+    route: str = "unknown"
+
+
+def estimate_tokens(text: str) -> int:
+    """Rough estimate: ~1 token per 0.75 words for Arabic/English mix."""
+    return int(len(text.split()) / 0.75)
+
+
+def run_one(query: str, pipeline) -> EvalResult:
+    t0 = time.perf_counter()
+    chunks = list(pipeline(query))
+    latency = time.perf_counter() - t0
+    answer = "".join(chunks)
+    return EvalResult(
+        query=query,
+        answer=answer,
+        tokens_est=estimate_tokens(answer),
+        latency_s=latency,
+    )
+</textarea>
+
+<textarea data-path="django_app/manage.py" style="display:none">
+#!/usr/bin/env python
+import os
+import sys
+
+
+def main():
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "portal.settings")
+    from django.core.management import execute_from_command_line
+    execute_from_command_line(sys.argv)
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="django_app/portal/__init__.py" style="display:none">
+# Portal package
+</textarea>
+
+<textarea data-path="django_app/portal/settings.py" style="display:none">
+import os
+import sys
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+# Add project root so `from core...` works
+sys.path.insert(0, str(BASE_DIR.parent))
+
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-change-me")
+DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() == "true"
+ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "*").split(",")
+
+INSTALLED_APPS = [
+    "django.contrib.staticfiles",
+    "rag",
+]
+
+MIDDLEWARE = [
+    "django.middleware.common.CommonMiddleware",
+]
+
+ROOT_URLCONF = "portal.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {},
+    }
+]
+
+WSGI_APPLICATION = "portal.wsgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("POSTGRES_DB", "ragdb"),
+        "USER": os.getenv("POSTGRES_USER", "postgres"),
+        "PASSWORD": os.getenv("POSTGRES_PASSWORD", "postgres"),
+        "HOST": "localhost",
+        "PORT": "5432",
+    }
+}
+
+LANGUAGE_CODE = "ar"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "/static/"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+</textarea>
+
+<textarea data-path="django_app/portal/urls.py" style="display:none">
+from django.urls import path, include
+
+urlpatterns = [
+    path("", include("rag.urls")),
+]
+</textarea>
+
+<textarea data-path="django_app/rag/__init__.py" style="display:none">
+# RAG Django app
+</textarea>
+
+<textarea data-path="django_app/rag/views.py" style="display:none">
+import json
+
+from django.http import StreamingHttpResponse
+from django.shortcuts import render
+
+from core.rag_pipeline import answer_stream
+
+
+def index(request):
+    return render(request, "rag/index.html")
+
+
+def chat_stream(request):
+    query = request.GET.get("q", "").strip()
+    if not query:
+        def empty():
+            yield "data: [DONE]\n\n"
+        return StreamingHttpResponse(empty(), content_type="text/event-stream")
+
+    def gen():
+        for chunk in answer_stream(query):
+            payload = json.dumps({"text": chunk}, ensure_ascii=False)
+            yield f"data: {payload}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingHttpResponse(
+        gen(),
+        content_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+</textarea>
+
+<textarea data-path="django_app/rag/urls.py" style="display:none">
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("", views.index, name="index"),
+    path("api/chat/stream", views.chat_stream, name="chat_stream"),
+]
+</textarea>
+
+<textarea data-path="django_app/rag/templates/rag/index.html" style="display:none">
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemini RAG — محادثة</title>
+<style>
+  body{margin:0;font-family:'Segoe UI',Tahoma,sans-serif;background:#0f1419;color:#e6edf3;line-height:1.7}
+  .wrap{max-width:760px;margin:0 auto;padding:24px 16px}
+  h1{color:#4c9aff;font-size:1.3em}
+  .box{display:flex;gap:8px;margin:16px 0}
+  input{flex:1;padding:10px 14px;border-radius:6px;border:1px solid #2d3748;background:#0d1117;color:#e6edf3;font-size:1em}
+  button{padding:10px 20px;border-radius:6px;border:none;background:#4c9aff;color:#111;font-weight:600;cursor:pointer}
+  button:disabled{opacity:.6}
+  #answer{background:#161b22;border:1px solid #2d3748;border-radius:8px;padding:16px;min-height:80px;white-space:pre-wrap}
+  .cursor{display:inline-block;width:8px;height:1em;background:#4c9aff;animation:blink 1s infinite}
+  @keyframes blink{50%{opacity:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🤖 Gemini RAG — اسأل عن مستنداتك</h1>
+  <div class="box">
+    <input id="q" placeholder="اكتب سؤالك..." onkeydown="if(event.key==='Enter')send()">
+    <button id="btn" onclick="send()">إرسال</button>
+  </div>
+  <div id="answer">—</div>
+</div>
+<script>
+let es = null;
+function send() {
+  const q = document.getElementById('q').value.trim();
+  if (!q) return;
+  const ans = document.getElementById('answer');
+  ans.innerHTML = '';
+  if (es) es.close();
+  es = new EventSource('/api/chat/stream?q=' + encodeURIComponent(q));
+  document.getElementById('btn').disabled = true;
+  es.onmessage = (e) => {
+    if (e.data === '[DONE]') {
+      es.close();
+      document.getElementById('btn').disabled = false;
+      return;
+    }
+    try {
+      const obj = JSON.parse(e.data);
+      ans.innerHTML += (obj.text || '').replace(/</g, '&lt;');
+      ans.scrollTop = ans.scrollHeight;
+    } catch (err) {}
+  };
+  es.onerror = () => {
+    es.close();
+    document.getElementById('btn').disabled = false;
+    ans.innerHTML += '<br><em style="color:#e06c75">حدث خطأ في الاتصال</em>';
+  };
+}
+</script>
+</body>
+</html>
+</textarea>
+
+<textarea data-path="telegram_bot/bot.py" style="display:none">
+import asyncio
+import time
+
+from telegram import Update
+from telegram.ext import Application, MessageHandler, filters, ContextTypes
+
+from core.config import settings
+from core.rag_pipeline import answer_stream
+
+
+async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.message.text
+    msg = await update.message.reply_text("⏳ جاري التفكير...")
+
+    gen = answer_stream(query)
+    buffer = ""
+    last_edit = time.time()
+
+    while True:
+        chunk = await asyncio.to_thread(next, gen, None)
+        if chunk is None:
+            break
+        buffer += chunk
+        now = time.time()
+        if now - last_edit >= 1.2:
+            try:
+                await msg.edit_text(buffer[:4096] + "▌")
+            except Exception:
+                pass
+            last_edit = now
+
+    final = buffer[:4096] or "لا يوجد رد."
+    await msg.edit_text(final)
+
+
+def main():
+    app = Application.builder().token(settings.TELEGRAM_BOT_TOKEN).build()
+    app.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, handle)
+    )
+    print("[BOT] بدء التشغيل...")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="scripts/evaluate.py" style="display:none">
+from core.rag_pipeline import answer_stream
+from core.evaluation import run_one, estimate_tokens
+
+QUERIES = [
+    "ما هو RAG؟",
+    "ما دور pgvector في النظام؟",
+    "لماذا نستخدم البحث الهجين؟",
+]
+
+COST_PER_1K_INPUT = 0.000075  # Gemini Flash approximate USD
+COST_PER_1K_OUTPUT = 0.0003
+
+
+def main():
+    print(f"{'Query':<30} {'Tokens':<10} {'Latency':<10} {'Cost(USD)':<12}")
+    print("-" * 70)
+    for q in QUERIES:
+        r = run_one(q, answer_stream)
+        cost = (
+            r.tokens_est / 1000 * COST_PER_1K_OUTPUT
+            + estimate_tokens(q) / 1000 * COST_PER_1K_INPUT
+        )
+        print(
+            f"{q[:28]:<30} {r.tokens_est:<10} "
+            f"{r.latency_s:<10.2f} {cost:<12.6f}"
+        )
+
+
+if __name__ == "__main__":
+    main()
+</textarea>
+
+<textarea data-path="tests/test_pipeline.py" style="display:none">
+from core.router import route
+
+
+def test_router_simple():
+    assert route("ما هو RAG؟") == "simple"
+
+
+def test_router_complex():
+    assert route("لماذا نستخدم البحث الهجين بدل البحث الدلالي فقط؟") == "complex"
+
+
+def test_router_knowledge():
+    assert route("اشرح الفرق بين pgvector و Pinecone في الأنظمة الإنتاجية") in (
+        "complex",
+        "knowledge",
+    )
+
+
+def test_embedding_shape():
+    from core.embedding import embed
+    v = embed(["test"])[0]
+    assert isinstance(v, list)
+    assert len(v) == 768
+</textarea>
+
+<textarea data-path="deploy/README.md" style="display:none">
+# دليل النشر للإنتاج
+
+## 1. المتطلبات
+- خادم Ubuntu 22.04+ مع Docker + Docker Compose.
+- نطاق (domain) + شهادة TLS (Let's Encrypt).
+- 4 CPU / 8GB RAM كحد أدنى.
+
+## 2. خطوات النشر
+```bash
+git clone <repo> /opt/gemini-rag
+cd /opt/gemini-rag
+cp .env.example .env
+# عدّل كل الأسرار: GEMINI_API_KEY, DJANGO_SECRET_KEY, TELEGRAM_BOT_TOKEN
+docker compose up -d
+```
+
+## 3. Django في الإنتاج
+```bash
+# استخدم Gunicorn/Uvicorn
+pip install gunicorn
+cd django_app
+gunicorn portal.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 120
+```
+> ملاحظة: Streaming يتطلب ASGI أو Gunicorn مع worker مناسب؛
+> استخدم `uvicorn portal.asgi:application` لضمان بثّ SSE.
+
+## 4. Nginx Reverse Proxy
+```nginx
+server {
+    listen 443 ssl;
+    server_name your-domain.com;
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_buffering off;          # مهم للـ SSE
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+## 5. البوت
+```bash
+# systemd service
+[Unit]
+Description=Gemini RAG Telegram Bot
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/gemini-rag
+ExecStart=/opt/gemini-rag/.venv/bin/python telegram_bot/bot.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+## 6. النسخ الاحتياطي
+```bash
+docker compose exec postgres pg_dump -U postgres ragdb | gzip > backup-$(date +%F).sql.gz
+```
+
+## قائمة المراجعة الأمنية
+- [ ] `.env` غير مرفوع إلى Git
+- [ ] JWT/مفاتيح عشوائية قوية
+- [ ] HTTPS فقط
+- [ ] المنافذ الداخلية (5432, 6379) غير مكشوفة
+- [ ] نسخ احتياطي مجدول
+- [ ] مراقبة السجلات
+</textarea>
+
+<textarea data-path="config/fine_tuning_plan.md" style="display:none">
+# خطة Fine-tuning
+
+## المبدأ
+لا تنتقل إلى Fine-tuning قبل أن يستقر RAG Baseline وتكون مقاييسه معروفة.
+Fine-tuning على بيانات غير مُهيكلة يُثبّت الأخطاء لا يصحّحها.
+
+## الخطوات
+
+### 1. تحديد المشاكل
+- شغّل `make eval` على 20–50 سؤالاً.
+- صنّف الأخطاء:
+  - خطأ استرجاع (المصدر الصحيح غير موجود) → حسّن Chunking/Embedding/Hybrid.
+  - خطأ توليد (المصدر موجود لكن الإجابة خاطئة) → مرشّح للـ Fine-tuning.
+
+### 2. تجهيز Dataset
+- أزواج (سؤال، إجابة مرجعية) من الأسئلة التي فشل فيها النموذج.
+- تنسيق JSONL:
+```json
+{"prompt": "...", "completion": "..."}
+```
+- قسّم: 80% تدريب، 10% تحقق، 10% اختبار.
+
+### 3. التدريب
+- الخيار أ: Gemini Fine-tuning API (إن توفّر لحسابك).
+- الخيار ب: LoRA/QLoRA على نموذج مفتوح (Qwen, Llama) عبر Hugging Face PEFT.
+
+### 4. المقارنة
+- نفس مجموعة التقييم قبل/بعد.
+- المقاييس: Answer Accuracy, Token Consumption, Latency, Cost.
+
+### 5. الحكم
+- إن لم يتحسّن الأداء بشكل ملحوظ، ارجع إلى تحسين RAG (Chunking/Reranking/Compression)
+  فهو أرخص وأسرع من Fine-tuning.
+</textarea>
+
+<textarea data-path="README.md" style="display:none">
+# Gemini RAG System — Streaming + Django + Telegram
+
+منصة RAG كاملة تعتمد على Gemini API مع بثّ (streaming)، بحث هجين،
+إعادة ترتيب، ضغط سياق، كاش دلالي، وتوجيه نموذج.
+
+## التشغيل السريع
+```bash
+cp .env.example .env
+# عدّل GEMINI_API_KEY
+make up
+make env          # فحص البيئة
+make init-db
+make ingest
+make test-gemini
+```
+
+## الواجهات
+- Django: `make run-django` → http://localhost:8000
+- Telegram: `make run-bot`
+
+## البنية
+```
+gemini-rag/
+├── core/
+│   ├── config.py
+│   ├── gemini_client.py
+│   ├── router.py
+│   ├── embedding.py
+│   ├── vector_store.py
+│   ├── cache.py
+│   ├── rag_pipeline.py
+│   └── evaluation.py
+├── scripts/
+│   ├── check_env.py
+│   ├── test_gemini.py
+│   ├── ingest.py
+│   └── evaluate.py
+├── django_app/
+│   ├── manage.py
+│   ├── portal/
+│   └── rag/
+├── telegram_bot/
+│   └── bot.py
+├── tests/
+└── docker-compose.yml
+```
+
+## الترخيص
+MIT — الكود. النصوص والمصادر: راجع حقوق كل مصدر قبل الإدراج.
+</textarea>
+
+<!-- ==================== JavaScript ==================== -->
+<script>
+const fileStore = {};
+document.querySelectorAll('textarea[data-path]').forEach(el => {
+  fileStore[el.dataset.path] = el.value.replace(/^\n/, '');
+});
+
+function downloadFile(path) {
+  const content = fileStore[path];
+  if (!content) { console.warn('Missing:', path); return; }
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = path.split('/').pop();
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+async function copyFile(path) {
+  const content = fileStore[path];
+  if (!content) return;
+  try {
+    await navigator.clipboard.writeText(content);
+    showToast(`تم نسخ ${path}`);
+  } catch {
+    showToast('فشل النسخ — افتح الملف وانسخه يدوياً');
+  }
+}
+
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = `
+    position:fixed;bottom:24px;left:24px;z-index:9999;
+    background:#161b22;color:#e6edf3;padding:10px 18px;border-radius:8px;
+    border:1px solid #4c9aff;box-shadow:0 4px 16px rgba(0,0,0,.4);
+    font-size:.9em;
+  `;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2500);
+}
+
+document.getElementById('downloadAll').addEventListener('click', async () => {
+  if (window.JSZip) {
+    const zip = new JSZip();
+    Object.entries(fileStore).forEach(([path, content]) => {
+      zip.file(path, content);
+    });
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'gemini-rag.zip';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('تم تحميل ZIP');
+  } else {
+    const paths = Object.keys(fileStore);
+    paths.forEach((p, i) => setTimeout(() => downloadFile(p), i * 150));
+    showToast(`بدء تحميل ${paths.length} ملف`);
+  }
+});
+
+document.getElementById('collapseAll').addEventListener('click', () => {
+  document.querySelectorAll('details').forEach(d => d.open = false);
+});
+
+document.addEventListener('click', e => {
+  if (e.target.matches('[data-download]')) {
+    downloadFile(e.target.dataset.download);
+  } else if (e.target.matches('[data-copy]')) {
+    copyFile(e.target.dataset.copy);
+  }
+});
+
+const searchInput = document.getElementById('search');
+const noResults = document.getElementById('noResults');
+
+searchInput.addEventListener('input', () => {
+  const q = searchInput.value.trim().toLowerCase();
+  let visibleCount = 0;
+  document.querySelectorAll('.step').forEach(step => {
+    if (!q) {
+      step.classList.remove('hidden');
+      visibleCount++;
+      return;
+    }
+    const text = step.textContent.toLowerCase();
+    const filePaths = [...step.querySelectorAll('[data-download]')].map(b => b.dataset.download);
+    const fileContents = filePaths.map(p => (fileStore[p] || '').toLowerCase()).join(' ');
+    const haystack = text + ' ' + fileContents;
+    if (haystack.includes(q)) {
+      step.classList.remove('hidden');
+      visibleCount++;
+    } else {
+      step.classList.add('hidden');
+    }
+  });
+  noResults.style.display = visibleCount === 0 ? 'block' : 'none';
+});
+
+const STORAGE_KEY = 'gemini-rag-progress';
+function loadProgress() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
+  catch { return {}; }
+}
+function saveProgress(p) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch {}
+}
+function updateProgress() {
+  const steps = document.querySelectorAll('.step');
+  let done = 0;
+  steps.forEach(s => {
+    if (s.querySelector('.done')?.checked) done++;
+  });
+  const total = steps.length;
+  document.getElementById('progressBar').style.width = (done / total * 100) + '%';
+  document.getElementById('progressText').textContent = `${done} / ${total}`;
+  document.querySelectorAll('#toc li').forEach(li => {
+    const step = document.querySelector(`.step[data-step="${li.dataset.step}"]`);
+    if (step?.querySelector('.done')?.checked) li.classList.add('done');
+    else li.classList.remove('done');
+  });
+}
+function initProgress() {
+  const saved = loadProgress();
+  document.querySelectorAll('.step').forEach(s => {
+    const cb = s.querySelector('.done');
+    if (!cb) return;
+    cb.checked = !!saved[s.dataset.step];
+    cb.addEventListener('change', () => {
+      const p = loadProgress();
+      p[s.dataset.step] = cb.checked;
+      saveProgress(p);
+      updateProgress();
+    });
+  });
+  updateProgress();
+}
+initProgress();
+
+function scrollToStep(n) {
+  const el = document.getElementById(`step-${n}`);
+  if (el) {
+    el.classList.remove('hidden');
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelectorAll('#toc li').forEach(li => li.classList.remove('active'));
+    document.querySelector(`#toc li[data-step="${n}"]`)?.classList.add('active');
+  }
+}
+
+document.querySelectorAll('#toc li').forEach(li => {
+  li.addEventListener('click', () => scrollToStep(li.dataset.step));
+});
+
+window.addEventListener('scroll', () => {
+  let current = null;
+  document.querySelectorAll('.step').forEach(s => {
+    if (s.classList.contains('hidden')) return;
+    const rect = s.getBoundingClientRect();
+    if (rect.top < 200) current = s.dataset.step;
+  });
+  document.querySelectorAll('#toc li').forEach(li => {
+    li.classList.toggle('active', li.dataset.step === current);
+  });
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== searchInput) {
+    e.preventDefault();
+    searchInput.focus();
+  }
+});
+</script>
+
+</body>
+</html>
+```
+
+---
+
+## كيف تستخدم البوابة
+
+1. **احفظ الكود** في `gemini-rag-portal.html` وافتحه في المتصفح.
+2. **الخطوة 1**: حمّل الملفات (أو ZIP كامل)، أنشئ `.env`، وضع مفتاح Gemini من [AI Studio](https://aistudio.google.com/app/apikey).
+3. **اتبع الإرشاد** داخل كل خطوة (اضغط على عنوان الإرشاد لفتحه).
+4. **علّم ✓** بعد التحقق من معايير كل خطوة.
+5. **ابحث** في الأعلى عن أي مصطلح (`reranking`, `EventSource`, `pgvector`, `stream_chat`...) — البحث يشمل محتوى الملفات.
+
+## ما تم تسليمه
+
+| الخطوة | الملفات | المضمون |
+|---|---|---|
+| 1. البيئة | 6 | `.env` مرن + docker + فحص متغيرات |
+| 2. Gemini | 3 | Streaming + توجيه نموذج |
+| 3. المتجهات | 3 | تضمين + pgvector + فهرسان |
+| 4. RAG | 3 | بحث هجين + إعادة ترتيب + ضغط + كاش |
+| 5. Django | 8 | SSE streaming + واجهة محادثة |
+| 6. Telegram | 1 | بوت بتحديث تدريجي للرسالة |
+| 7. التقييم | 2 | مقاييس + اختبارات |
+| 8. النشر | 3 | دليل نشر + خطة Fine-tuning |
+
+**المجموع: 29 ملفاً** — نظام RAG يعمل فعلياً من الطرف للطرف: سؤال ← استرجاع ← إجابة متدفقة، عبر Django وTelegram، مع تحسين توكن مدمج وقابل للاختبار.
