@@ -1,3 +1,14 @@
+# بوابة التسليم — نظام RAG لكتاب «مذكرة باب النكاح»
+
+ملف HTML واحد (`fiqh-rag-portal.html`) يعمل كبوابة تسليم + **أدوات اختبار حية تعمل في المتصفح بالكامل**:
+
+- **🧪 لوحة أدوات JS حية**: اختبار عنوان الكتاب عبر PDF.js (يقرأ metadata + أول صفحة)، اختبار مفتاح Gemini، اختبار التضمين، وتشغيل RAG كامل مع Streaming — كل ذلك بدون خادم.
+- **8 خطوات تسليم** مرتّبة: الإعدادات ← استخراج النص ← التقطيع والتضمين ← المتجهات ← RAG Streaming ← Django ← Telegram ← التقييم والنشر.
+- **بحث عميق** يشمل محتوى الملفات، **تحميل ZIP** بالمسارات، **تتبّع تقدّم**، و**طي الإرشادات**.
+
+احفظ الكود في `fiqh-rag-portal.html` وافتحه في المتصفح.
+
+```html
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -1848,3 +1859,665 @@ cp .env.example .env
 pip install -r requirements.txt
 make env
 make book extract index
+```
+
+## 3. Django في الإنتاج (ASGI للبثّ)
+```bash
+pip install uvicorn
+cd django_app
+uvicorn portal.asgi:application --host 0.0.0.0 --port 8000
+```
+> ملاحظة: أنشئ `portal/asgi.py` بـ `get_asgi_application()` إن لم يكن موجوداً.
+
+## 4. Nginx (مهم للـ SSE)
+```nginx
+server {
+    listen 443 ssl;
+    server_name your-domain.com;
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+## 5. البوت (systemd)
+```ini
+[Unit]
+Description=Fiqh RAG Telegram Bot
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/fiqh-rag
+ExecStart=/opt/fiqh-rag/.venv/bin/python telegram_bot/bot.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+## 6. النسخ الاحتياطي
+```bash
+docker compose exec postgres pg_dump -U postgres ragdb | gzip > backup-$(date +%F).sql.gz
+# أو (SQLite):
+cp data/rag.sqlite3 backup-rag-$(date +%F).sqlite3
+```
+
+## قائمة الأمان
+- [ ] `.env` غير مرفوع إلى Git
+- [ ] المفتاح لا يظهر في المتصفح (البوابة للاختبار فقط)
+- [ ] HTTPS إجباري
+- [ ] CORS محصور
+- [ ] نسخ احتياطي مجدول
+- [ ] مراجعة بشرية لأي إجابة فقهية
+</textarea>
+
+<textarea data-path="README.md" style="display:none">
+# RAG لكتاب «مذكرة باب النكاح»
+
+نظام استرجاع وتوليد عربي مبني على Gemini، مع بثّ (Streaming)، بحث هجين،
+إعادة ترتيب، ضغط سياق، كاش دلالي، وتوجيه نموذج.
+
+## التشغيل السريع
+```bash
+cp .env.example .env
+# عدّل GEMINI_API_KEY
+pip install -r requirements.txt
+make env
+make book
+make extract
+make index
+make test-rag
+```
+
+## الواجهات
+- Django: `make run-django` → http://localhost:8000
+- Telegram: `make run-bot`
+
+## البنية
+```
+fiqh-rag/
+├── core/
+│   ├── config.py
+│   ├── arabic.py
+│   ├── chunking.py
+│   ├── embedding.py
+│   ├── vector_store.py
+│   ├── cache.py
+│   ├── gemini_client.py
+│   ├── router.py
+│   └── rag_pipeline.py
+├── scripts/
+│   ├── check_env.py
+│   ├── download_book.py
+│   ├── extract_pdf.py
+│   ├── build_index.py
+│   ├── test_rag.py
+│   └── evaluate.py
+├── django_app/
+│   ├── manage.py
+│   ├── portal/
+│   └── rag/
+├── telegram_bot/
+│   └── bot.py
+├── data/            # book.pdf, book.txt, pages.json, rag.sqlite3
+└── docker-compose.yml
+```
+
+## الترخيص
+MIT — الكود. النصوص الفقهية: راجع حقوق الطبعات قبل الإعادة.
+</textarea>
+
+<!-- ==================== JavaScript ==================== -->
+<script>
+// ===== File store =====
+const fileStore = {};
+document.querySelectorAll('textarea[data-path]').forEach(el => {
+  fileStore[el.dataset.path] = el.value.replace(/^\n/, '');
+});
+
+function downloadFile(path) {
+  const content = fileStore[path];
+  if (!content) { console.warn('Missing:', path); return; }
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = path.split('/').pop();
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+async function copyFile(path) {
+  const content = fileStore[path];
+  if (!content) return;
+  try {
+    await navigator.clipboard.writeText(content);
+    showToast(`تم نسخ ${path}`);
+  } catch {
+    showToast('فشل النسخ — افتح الملف وانسخه يدوياً');
+  }
+}
+
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = `
+    position:fixed;bottom:24px;left:24px;z-index:9999;
+    background:#161b22;color:#e6edf3;padding:10px 18px;border-radius:8px;
+    border:1px solid #d4a574;box-shadow:0 4px 16px rgba(0,0,0,.4);
+    font-size:.9em;
+  `;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2500);
+}
+
+document.getElementById('downloadAll').addEventListener('click', async () => {
+  if (window.JSZip) {
+    const zip = new JSZip();
+    Object.entries(fileStore).forEach(([path, content]) => zip.file(path, content));
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'fiqh-rag.zip';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('تم تحميل ZIP');
+  } else {
+    Object.keys(fileStore).forEach((p, i) => setTimeout(() => downloadFile(p), i * 150));
+    showToast(`بدء تحميل ${Object.keys(fileStore).length} ملف`);
+  }
+});
+
+document.getElementById('collapseAll').addEventListener('click', () => {
+  document.querySelectorAll('details').forEach(d => d.open = false);
+});
+
+document.addEventListener('click', e => {
+  if (e.target.matches('[data-download]')) downloadFile(e.target.dataset.download);
+  else if (e.target.matches('[data-copy]')) copyFile(e.target.dataset.copy);
+});
+
+// ===== Search =====
+const searchInput = document.getElementById('search');
+const noResults = document.getElementById('noResults');
+searchInput.addEventListener('input', () => {
+  const q = searchInput.value.trim().toLowerCase();
+  let visibleCount = 0;
+  document.querySelectorAll('.step').forEach(step => {
+    if (!q) { step.classList.remove('hidden'); visibleCount++; return; }
+    const text = step.textContent.toLowerCase();
+    const filePaths = [...step.querySelectorAll('[data-download]')].map(b => b.dataset.download);
+    const fileContents = filePaths.map(p => (fileStore[p] || '').toLowerCase()).join(' ');
+    if ((text + ' ' + fileContents).includes(q)) {
+      step.classList.remove('hidden'); visibleCount++;
+    } else step.classList.add('hidden');
+  });
+  noResults.style.display = visibleCount === 0 ? 'block' : 'none';
+});
+
+// ===== Progress =====
+const STORAGE_KEY = 'fiqh-rag-progress';
+function loadProgress() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
+}
+function saveProgress(p) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch {}
+}
+function updateProgress() {
+  const steps = document.querySelectorAll('.step');
+  let done = 0;
+  steps.forEach(s => { if (s.querySelector('.done')?.checked) done++; });
+  const total = steps.length;
+  document.getElementById('progressBar').style.width = (done / total * 100) + '%';
+  document.getElementById('progressText').textContent = `${done} / ${total}`;
+  document.querySelectorAll('#toc li').forEach(li => {
+    const step = document.querySelector(`.step[data-step="${li.dataset.step}"]`);
+    if (step?.querySelector('.done')?.checked) li.classList.add('done');
+    else li.classList.remove('done');
+  });
+}
+function initProgress() {
+  const saved = loadProgress();
+  document.querySelectorAll('.step').forEach(s => {
+    const cb = s.querySelector('.done');
+    if (!cb) return;
+    cb.checked = !!saved[s.dataset.step];
+    cb.addEventListener('change', () => {
+      const p = loadProgress(); p[s.dataset.step] = cb.checked; saveProgress(p); updateProgress();
+    });
+  });
+  updateProgress();
+}
+initProgress();
+
+function scrollToStep(n) {
+  const el = n === 'tools'
+    ? document.getElementById('tools-panel')
+    : document.getElementById(`step-${n}`);
+  if (el) {
+    if (n !== 'tools') el.classList.remove('hidden');
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelectorAll('#toc li').forEach(li => li.classList.remove('active'));
+    document.querySelector(`#toc li[data-step="${n}"]`)?.classList.add('active');
+  }
+}
+document.querySelectorAll('#toc li').forEach(li => {
+  li.addEventListener('click', () => scrollToStep(li.dataset.step));
+});
+window.addEventListener('scroll', () => {
+  let current = null;
+  document.querySelectorAll('.step').forEach(s => {
+    if (s.classList.contains('hidden')) return;
+    const rect = s.getBoundingClientRect();
+    if (rect.top < 200) current = s.dataset.step;
+  });
+  document.querySelectorAll('#toc li').forEach(li => {
+    li.classList.toggle('active', li.dataset.step === current);
+  });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== searchInput) {
+    e.preventDefault(); searchInput.focus();
+  }
+});
+
+// ============================================================
+// ===== Live tools ===========================================
+// ============================================================
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const apiKeyInput = document.getElementById('apiKeyInput');
+const bookUrlInput = document.getElementById('bookUrlInput');
+const pdfFileInput = document.getElementById('pdfFileInput');
+const toolLog = document.getElementById('toolLog');
+const answerBox = document.getElementById('answerBox');
+
+apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
+bookUrlInput.value = localStorage.getItem('book_url') || 'https://seeasr.github.io/databrick/book/3.pdf';
+
+const T = {
+  apiKey: () => apiKeyInput.value.trim(),
+  bookUrl: () => bookUrlInput.value.trim(),
+  log: (msg, cls = '') => {
+    const div = document.createElement('div');
+    div.className = 'log-line ' + cls;
+    div.textContent = msg;
+    toolLog.appendChild(div);
+    toolLog.scrollTop = toolLog.scrollHeight;
+  },
+  clear: () => { toolLog.innerHTML = ''; answerBox.style.display = 'none'; answerBox.textContent = ''; },
+  busy: (btn, on) => { btn.disabled = on; },
+};
+
+// --- System info ---
+function renderSysInfo() {
+  const info = document.getElementById('sysinfo');
+  const masked = T.apiKey()
+    ? T.apiKey().slice(0, 4) + '...' + T.apiKey().slice(-4)
+    : 'غير مضبوط';
+  info.innerHTML = `
+    <span><b>المتصفح:</b> ${navigator.userAgent.split(' ')[0]}</span>
+    <span><b>PDF.js:</b> ${pdfjsLib.version || '?'}</span>
+    <span><b>نموذج المحادثة:</b> gemini-2.0-flash</span>
+    <span><b>نموذج Pro:</b> gemini-2.5-pro</span>
+    <span><b>نموذج التضمين:</b> gemini-embedding-001 (768d)</span>
+    <span><b>المفتاح:</b> ${masked}</span>
+    <span><b>رابط الكتاب:</b> ${T.bookUrl()}</span>
+  `;
+}
+renderSysInfo();
+
+// --- Save key ---
+document.getElementById('btnSaveKey').addEventListener('click', () => {
+  localStorage.setItem('gemini_api_key', T.apiKey());
+  localStorage.setItem('book_url', T.bookUrl());
+  T.log('[SAVE] تم حفظ المفتاح والرابط محلياً.', 'log-ok');
+  renderSysInfo();
+  showToast('تم الحفظ');
+});
+
+document.getElementById('btnClearLog').addEventListener('click', () => T.clear());
+
+// --- PDF extraction (browser) ---
+async function extractPdf(source) {
+  let pdf;
+  if (source instanceof File) {
+    const buf = await source.arrayBuffer();
+    pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  } else {
+    pdf = await pdfjsLib.getDocument(source).promise;
+  }
+  const meta = (await pdf.getMetadata().catch(() => ({}))).info || {};
+  const pages = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    let text = '';
+    for (const item of content.items) {
+      text += item.str + (item.hasEOL ? '\n' : ' ');
+    }
+    text = text.replace(/[ \t]+/g, ' ').trim();
+    pages.push({ page: i, text });
+  }
+  return { numPages: pdf.numPages, meta, pages };
+}
+
+// --- Title detection ---
+function detectTitle(pages, meta) {
+  const expected = 'مذكرة باب النكاح';
+  const metaTitle = (meta.Title || '').trim();
+  const firstLines = (pages[0]?.text || '').split('\n').map(s => s.trim()).filter(Boolean);
+  const firstLine = firstLines[0] || '';
+  const joined = pages.slice(0, 2).map(p => p.text).join(' ');
+  const hasWords = /مذكرة/.test(joined) && /النكاح/.test(joined);
+  const detected = metaTitle || firstLine;
+  const match = (detected.includes('مذكرة') && detected.includes('النكاح')) || hasWords;
+  return { expected, metaTitle, firstLine, detected, match, firstLines: firstLines.slice(0, 6) };
+}
+
+let cachedBook = null;
+
+document.getElementById('btnTestTitle').addEventListener('click', async () => {
+  const btn = document.getElementById('btnTestTitle');
+  T.busy(btn, true);
+  T.clear();
+  T.log('📖 بدء اختبار عنوان الكتاب عبر PDF.js...', 'log-info');
+  try {
+    let source;
+    const file = pdfFileInput.files?.[0];
+    if (file) {
+      source = file;
+      T.log(`[FILE] ${file.name} (${(file.size/1024).toFixed(1)} KB)`);
+    } else {
+      source = T.bookUrl();
+      T.log(`[URL] ${source}`);
+    }
+
+    const { numPages, meta, pages } = await extractPdf(source);
+    cachedBook = { numPages, meta, pages };
+
+    T.log(`[PDF] عدد الصفحات: ${numPages}`, 'log-ok');
+    T.log(`[META] Title: ${meta.Title || '(فارغ)'}`);
+    T.log(`[META] Author: ${meta.Author || '(فارغ)'}`);
+
+    const t = detectTitle(pages, meta);
+    T.log(`[TITLE] المتوقع: ${t.expected}`);
+    T.log(`[TITLE] المكتشف (metadata/أول سطر): ${t.detected || '(فارغ)'}`);
+    T.log(`[TITLE] أول 5 أسطر:`, 'log-gold');
+    t.firstLines.forEach((l, i) => T.log(`   ${i + 1}. ${l.slice(0, 90)}`));
+    T.log(
+      t.match
+        ? '✅ العنوان مطابق — الكتاب جاهز للاستخراج.'
+        : '⚠️ لم يتم العثور على كلمات العنوان المتوقعة في أول صفحتين.',
+      t.match ? 'log-ok' : 'log-err'
+    );
+    T.log(`[PREVIEW] أول 500 حرف:`, 'log-info');
+    T.log(pages[0].text.slice(0, 500) + '...');
+  } catch (err) {
+    T.log(`[FAIL] ${err.message}`, 'log-err');
+    T.log('💡 إن كان الخطأ CORS، ارفع PDF محلياً من الحقل المجاور.', 'log-gold');
+  } finally {
+    T.busy(btn, false);
+  }
+});
+
+// --- Gemini REST helpers ---
+async function geminiGenerate(prompt, key, model = 'gemini-2.0-flash') {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error?.message || `HTTP ${r.status}`);
+  return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+}
+
+async function geminiEmbedBatch(texts, key, model = 'gemini-embedding-001') {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:batchEmbedContents?key=${encodeURIComponent(key)}`;
+  const requests = texts.map(t => ({
+    model: `models/${model}`,
+    content: { parts: [{ text: t }] },
+    outputDimensionality: 768,
+  }));
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requests }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error?.message || `HTTP ${r.status}`);
+  return (j.embeddings || []).map(e => e.values);
+}
+
+async function geminiEmbed(text, key, model = 'gemini-embedding-001') {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(key)}`;
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: `models/${model}`,
+      content: { parts: [{ text }] },
+      outputDimensionality: 768,
+    }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error?.message || `HTTP ${r.status}`);
+  return j.embedding?.values || j.embeddings?.[0]?.values;
+}
+
+async function geminiStream(prompt, key, model, onChunk) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+  });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j.error?.message || `HTTP ${r.status}`);
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const parts = buf.split('\n');
+    buf = parts.pop();
+    for (const line of parts) {
+      const s = line.trim();
+      if (!s.startsWith('data:')) continue;
+      const payload = s.slice(5).trim();
+      if (!payload || payload === '[DONE]') continue;
+      try {
+        const obj = JSON.parse(payload);
+        const text = (obj.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+        if (text) onChunk(text);
+      } catch (e) {}
+    }
+  }
+}
+
+// --- Test Gemini key ---
+document.getElementById('btnTestGemini').addEventListener('click', async () => {
+  const btn = document.getElementById('btnTestGemini');
+  const key = T.apiKey();
+  if (!key) { T.log('[FAIL] أدخل مفتاح Gemini أولاً.', 'log-err'); return; }
+  T.busy(btn, true);
+  T.clear();
+  T.log('🤖 اختبار مفتاح Gemini...', 'log-info');
+  try {
+    const text = await geminiGenerate('قل: تم الاتصال بنجاح.', key);
+    T.log(`[OK] رد النموذج: ${text.trim()}`, 'log-ok');
+  } catch (err) {
+    T.log(`[FAIL] ${err.message}`, 'log-err');
+    T.log('💡 تأكد أن المفتاح من AI Studio وأن Generative Language API مفعّلة.', 'log-gold');
+  } finally {
+    T.busy(btn, false);
+  }
+});
+
+// --- Test embedding ---
+document.getElementById('btnTestEmbed').addEventListener('click', async () => {
+  const btn = document.getElementById('btnTestEmbed');
+  const key = T.apiKey();
+  if (!key) { T.log('[FAIL] أدخل مفتاح Gemini أولاً.', 'log-err'); return; }
+  T.busy(btn, true);
+  T.clear();
+  T.log('🧬 اختبار التضمين (gemini-embedding-001)...', 'log-info');
+  try {
+    const sample = 'مذكرة باب النكاح — قال خليل: نُدْبَ لِمُحْتَاجِ ذِي أُهْبَةِ نِكَاحِ بِكْرِ.';
+    const vec = await geminiEmbed(sample, key);
+    T.log(`[OK] البعد: ${vec.length}`, 'log-ok');
+    T.log(`[VEC] أول 5 قيم: ${vec.slice(0, 5).map(v => v.toFixed(5)).join(', ')}`);
+    T.log('✅ التضمين يعمل — جاهز لبناء الفهرس.');
+  } catch (err) {
+    T.log(`[FAIL] ${err.message}`, 'log-err');
+    T.log('💡 إن ظهر 404 فالنموذج قديم؛ الكود يستخدم gemini-embedding-001.', 'log-gold');
+  } finally {
+    T.busy(btn, false);
+  }
+});
+
+// --- Chunking + cosine for browser RAG ---
+function chunkText(text, size = 140, overlap = 25) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const chunks = [];
+  const step = Math.max(1, size - overlap);
+  for (let i = 0; i < words.length; i += step) {
+    const c = words.slice(i, i + size).join(' ');
+    if (c.trim()) chunks.push(c);
+    if (i + size >= words.length) break;
+  }
+  return chunks;
+}
+function cosine(a, b) {
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+  return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-9);
+}
+
+// --- Full RAG in browser ---
+document.getElementById('btnRunRag').addEventListener('click', async () => {
+  const btn = document.getElementById('btnRunRag');
+  const key = T.apiKey();
+  if (!key) { T.log('[FAIL] أدخل مفتاح Gemini أولاً.', 'log-err'); return; }
+  T.busy(btn, true);
+  T.clear();
+  T.log('⚡ تشغيل RAG كامل (Streaming)...', 'log-info');
+
+  try {
+    // 1. get text
+    let book = cachedBook;
+    if (!book) {
+      const file = pdfFileInput.files?.[0];
+      const source = file || T.bookUrl();
+      T.log(`[1/5] استخراج PDF: ${file ? file.name : source}`);
+      book = await extractPdf(source);
+      cachedBook = book;
+    } else {
+      T.log('[1/5] استخدام النص المستخرج سابقاً.');
+    }
+    const fullText = book.pages.map(p => p.text).join('\n');
+
+    // 2. chunk (limit for demo)
+    const allChunks = chunkText(fullText, 140, 25);
+    const chunks = allChunks.slice(0, 12);
+    T.log(`[2/5] قطع: ${allChunks.length} إجمالي — استخدام ${chunks.length} للعرض.`);
+
+    // 3. embed chunks
+    T.log('[3/5] تضمين القطع...');
+    const chunkVecs = [];
+    for (let i = 0; i < chunks.length; i += 20) {
+      const batch = chunks.slice(i, i + 20);
+      const vecs = await geminiEmbedBatch(batch, key);
+      chunkVecs.push(...vecs);
+      T.log(`   تم ${Math.min(i + 20, chunks.length)}/${chunks.length}`);
+    }
+
+    // 4. query + retrieve
+    const query = 'ما حكم النكاح؟';
+    T.log(`[4/5] سؤال: ${query}`);
+    const qvec = await geminiEmbed(query, key);
+    const scored = chunks.map((c, i) => ({ c, i, score: cosine(qvec, chunkVecs[i]) }));
+    scored.sort((a, b) => b.score - a.score);
+    const top = scored.slice(0, 3);
+    top.forEach((t, idx) => {
+      T.log(`   [${idx + 1}] score=${t.score.toFixed(3)} :: ${t.c.slice(0, 80)}...`, 'log-gold');
+    });
+
+    // 5. generate streaming
+    T.log('[5/5] توليد الإجابة (Streaming):', 'log-info');
+    answerBox.style.display = 'block';
+    answerBox.textContent = '';
+
+    const ctx = top.map((t, i) => `[${i + 1}] ${t.c}`).join('\n\n');
+    const prompt = `أنت مساعد فقهي مالكي. أجب من السياق فقط واذكر أرقام المصادر.
+إن لم يتضح الجواب فقل: "لا يتضح من السياق".
+
+السياق:
+${ctx}
+
+السؤال: ${query}
+الجواب:`;
+
+    let full = '';
+    await geminiStream(prompt, key, 'gemini-2.0-flash', (chunk) => {
+      full += chunk;
+      answerBox.textContent = full;
+      answerBox.scrollTop = answerBox.scrollHeight;
+    });
+
+    T.log('✅ اكتمل التوليد.', 'log-ok');
+  } catch (err) {
+    T.log(`[FAIL] ${err.message}`, 'log-err');
+    T.log('💡 إن كان الخطأ في PDF فاستخدم رفع ملف محلي.', 'log-gold');
+  } finally {
+    T.busy(btn, false);
+  }
+});
+
+renderSysInfo();
+</script>
+
+</body>
+</html>
+```
+
+---
+
+## كيف تستخدم البوابة
+
+1. **احفظ** الكود في `fiqh-rag-portal.html` وافتحه في المتصفح.
+2. **أولاً — جرّب الأدوات الحية** (قبل أي تثبيت):
+   - ضع مفتاح Gemini من [AI Studio](https://aistudio.google.com/apikey) → «حفظ المفتاح».
+   - اضغط **«اختبار عنوان الكتاب»** → يقرأ PDF من `seeasr.github.io` عبر PDF.js ويطبع:
+     - عدد الصفحات، `metadata.Title`، أول 5 أسطر، ومطابقة العنوان المتوقع «مذكرة باب النكاح».
+   - اضغط **«اختبار مفتاح Gemini»** → رد فوري.
+   - اضغط **«اختبار التضمين»** → بُعد المتجه 768.
+   - اضغط **«تشغيل RAG كامل»** → يقطّع أول 12 قطعة من الكتاب، يضمّنها، يسترجع أفضل 3، ويبثّ الإجابة **كلمةً بكلمة** في صندوق الإجابة.
+3. **ثم** حمّل ZIP وابدأ الخطوات 1→8 بالترتيب.
+4. **ابحث** في الأعلى عن أي مصطلح (`pdfjs`, `batchEmbedContents`, `EventSource`, `pgvector`, `streamGenerateContent`) — يشمل محتوى الملفات.
+
+## ملاحظات تقنية مهمة (مدمجة في البوابة)
+
+| المشكلة | الحل في هذه البوابة |
+|---|---|
+| `text-embedding-004` يعيد 404 للمفاتيح الجديدة | استخدام `gemini-embedding-001` مع `outputDimensionality=768` |
+| CORS على PDF | GitHub Pages يسمح بـ `*`؛ وإن حُجب → حقل **رفع PDF محلي** |
+| العربية في PDF.js | جمع `item.str` مع `hasEOL`؛ العنوان يُقرأ من `metadata.Title` + أول سطر |
+| SSE في Django | `StreamingHttpResponse` + `X-Accel-Buffering: no` + `EventSource` |
+| تقليل التوكن | توجيه + بحث هجين + rerank + ضغط + كاش دلالي (مطبّق في `rag_pipeline.py` و`cache.py`) |
+
+**المجموع: 31 ملفاً** — نظام RAG عربي كامل للكتاب، مع لوحة اختبار JS حية تثبت عمل العنوان والمفتاح والتضمين والبثّ قبل إنفاق أي وقت على التثبيت.
