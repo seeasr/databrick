@@ -1,0 +1,1941 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مختبر Gemini + محرك الاستدلال الفقهي — عرض منسق للرد</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#161b22; --panel2:#1c2430; --border:#2d3748;
+    --text:#e6edf3; --muted:#8b949e; --accent:#4c9aff; --accent2:#7fb069;
+    --gold:#d4a574; --danger:#e06c75; --warn:#f0b400; --code-bg:#0d1117;
+    --quoted:#7fb069; --analysis:#4c9aff; --inference:#d4a574; --tarjih:#e06c75;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Segoe UI',Tahoma,'Noto Naskh Arabic',sans-serif;
+       background:var(--bg);color:var(--text);line-height:1.7}
+  header{position:sticky;top:0;z-index:100;background:var(--panel);
+         border-bottom:1px solid var(--border);padding:10px 16px;
+         display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .brand{font-weight:700;color:var(--accent);font-size:1em;white-space:nowrap}
+  .brand span{color:var(--gold);font-size:.8em;font-weight:400}
+  #apiKeyInput{flex:1;min-width:200px;padding:7px 10px;border:1px solid var(--border);
+               border-radius:6px;background:var(--code-bg);color:var(--text);
+               font-size:.85em;direction:ltr;text-align:left;font-family:'Consolas',monospace}
+  #apiKeyInput:focus{outline:none;border-color:var(--gold)}
+  .btn{padding:6px 12px;border:1px solid var(--border);border-radius:6px;
+       background:var(--panel2);color:var(--text);cursor:pointer;font-size:.82em;
+       transition:.15s;font-family:inherit}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
+  .btn.gold{background:var(--gold);color:#111;border-color:var(--gold);font-weight:600}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .btn.sm{padding:4px 9px;font-size:.76em}
+
+  .tabs{display:flex;gap:3px;padding:8px 16px;background:var(--panel);
+        border-bottom:1px solid var(--border);flex-wrap:wrap}
+  .tab{padding:7px 14px;border:1px solid transparent;border-radius:6px 6px 0 0;
+       background:transparent;color:var(--muted);cursor:pointer;font-size:.85em;
+       transition:.15s;font-family:inherit}
+  .tab:hover{color:var(--text);background:var(--panel2)}
+  .tab.active{color:var(--gold);background:var(--panel2);border-color:var(--border);
+              border-bottom-color:var(--panel2)}
+
+  main{padding:18px 24px;max-width:1050px;margin:0 auto}
+  @media(max-width:700px){main{padding:12px}}
+
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+         padding:18px 20px;margin-bottom:16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}
+  .panel.hidden{display:none}
+  .panel h2{margin:0 0 6px;color:var(--accent);font-size:1.15em}
+  .panel h3{margin:14px 0 6px;color:var(--gold);font-size:.95em}
+  .sub{color:var(--muted);font-size:.85em;margin:0 0 12px}
+
+  pre{background:var(--code-bg);padding:12px;border-radius:8px;overflow-x:auto;
+      font-size:.82em;direction:ltr;text-align:left;border:1px solid var(--border);
+      font-family:'Consolas','Monaco',monospace;white-space:pre-wrap;word-break:break-word}
+  code{background:var(--code-bg);padding:2px 6px;border-radius:4px;
+       font-family:'Consolas','Monaco',monospace;font-size:.86em}
+
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:8px 0}
+  .row label{display:flex;flex-direction:column;gap:4px;font-size:.78em;
+             color:var(--muted);flex:1;min-width:130px}
+  .row input,.row select,.row textarea{padding:7px 9px;border:1px solid var(--border);
+      border-radius:6px;background:var(--code-bg);color:var(--text);font-size:.88em;
+      font-family:inherit;direction:ltr;text-align:left}
+  .row textarea{min-height:70px;resize:vertical;direction:rtl;text-align:right}
+  .row input:focus,.row select:focus,.row textarea:focus{outline:none;border-color:var(--gold)}
+
+  .log{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;
+       padding:10px 12px;font-size:.82em;max-height:300px;overflow-y:auto;
+       white-space:pre-wrap;font-family:'Consolas',monospace;margin-top:10px}
+  .log-line{padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.05)}
+  .log-ok{color:var(--accent2)}
+  .log-err{color:var(--danger)}
+  .log-info{color:var(--accent)}
+  .log-gold{color:var(--gold)}
+  .log-warn{color:var(--warn)}
+
+  .stream-out{background:var(--code-bg);border:1px solid var(--gold);border-radius:8px;
+              padding:12px 14px;font-size:.88em;min-height:120px;max-height:420px;
+              overflow-y:auto;white-space:pre-wrap;margin-top:10px;
+              font-family:'Segoe UI',Tahoma,sans-serif;line-height:1.8}
+
+  .stage-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));
+              gap:6px;margin:10px 0}
+  .stage-item{display:flex;align-items:center;gap:6px;padding:6px 10px;
+              background:var(--panel2);border:1px solid var(--border);border-radius:6px;
+              font-size:.82em;cursor:pointer;transition:.15s;user-select:none}
+  .stage-item:hover{border-color:var(--gold)}
+  .stage-item.checked{border-color:var(--accent2);background:rgba(127,176,105,.08)}
+  .stage-item .tag{font-size:.7em;padding:1px 6px;border-radius:8px;margin-right:auto}
+
+  .speed-table{width:100%;border-collapse:collapse;font-size:.85em;margin-top:10px}
+  .speed-table th,.speed-table td{padding:7px 10px;border:1px solid var(--border);text-align:right}
+  .speed-table th{background:var(--panel2);color:var(--accent)}
+  .speed-table .fast{color:var(--accent2);font-weight:700}
+  .speed-table .slow{color:var(--danger)}
+
+  .template-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));
+                 gap:8px;margin:10px 0}
+  .template-btn{text-align:right;padding:10px 12px;border:1px solid var(--border);
+                border-radius:8px;background:var(--panel2);color:var(--text);
+                cursor:pointer;font-size:.82em;transition:.15s;font-family:inherit;
+                line-height:1.5}
+  .template-btn:hover{border-color:var(--gold);color:var(--gold)}
+  .template-btn small{display:block;color:var(--muted);font-size:.76em;margin-top:3px}
+  .template-btn .cat{font-size:.7em;color:var(--gold);margin-bottom:2px;display:block}
+
+  .status-pill{display:inline-flex;align-items:center;gap:6px;font-size:.76em;
+               padding:3px 10px;border-radius:20px;background:var(--panel2);
+               border:1px solid var(--border);color:var(--muted)}
+  .status-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+  .status-pill.ok .dot{background:var(--accent2)}
+
+  .badge{display:inline-block;font-size:.72em;padding:3px 10px;border-radius:20px;
+         background:rgba(212,165,116,.15);color:var(--gold);
+         border:1px solid rgba(212,165,116,.35);margin-right:6px}
+  .badge.ok{background:rgba(127,176,105,.15);color:var(--accent2);
+            border-color:rgba(127,176,105,.35)}
+
+  .about-content{font-size:.88em}
+  .about-content h3{color:var(--gold)}
+  .about-content ul{padding-right:20px}
+  .about-content li{margin:5px 0}
+
+  .source-preview{background:var(--code-bg);border:1px solid var(--border);
+                  border-radius:6px;padding:8px 10px;font-size:.78em;
+                  max-height:120px;overflow-y:auto;color:var(--muted);
+                  white-space:pre-wrap;margin-top:6px;direction:ltr;text-align:left}
+
+  .toast{position:fixed;bottom:20px;left:20px;z-index:9999;background:var(--panel);
+         color:var(--text);padding:9px 16px;border-radius:8px;border:1px solid var(--gold);
+         box-shadow:0 4px 16px rgba(0,0,0,.4);font-size:.85em}
+
+  .request-box{background:var(--code-bg);border:1px solid var(--border);
+               border-radius:8px;padding:12px;font-size:.82em;direction:ltr;
+               text-align:left;font-family:'Consolas',monospace;
+               white-space:pre-wrap;word-break:break-word;max-height:400px;
+               overflow-y:auto;margin-top:8px}
+
+  .speed-badge{display:inline-block;font-size:.75em;padding:3px 10px;
+               border-radius:12px;background:rgba(127,176,105,.15);
+               color:var(--accent2);border:1px solid rgba(127,176,105,.35);
+               margin-right:8px}
+  .speed-badge.fast{background:rgba(127,176,105,.25);font-weight:700}
+  .speed-badge.slow{background:rgba(224,108,117,.15);color:var(--danger);
+                    border-color:rgba(224,108,117,.35)}
+
+  /* ================= FIQH RESULT — عرض منسق ================= */
+  .fiqh-result{margin-top:16px}
+
+  .fiqh-summary{
+    display:flex;gap:16px;align-items:center;flex-wrap:wrap;
+    background:linear-gradient(135deg,#1a2330,#161b22);
+    border:1px solid var(--border);border-radius:12px;
+    padding:16px 20px;margin-bottom:14px;
+    box-shadow:0 3px 16px rgba(0,0,0,.3);
+  }
+  .conf-box{
+    display:flex;flex-direction:column;align-items:center;
+    padding:10px 20px;border-radius:12px;border:2px solid;
+    min-width:110px;background:var(--code-bg);
+  }
+  .conf-box.conf-high{border-color:var(--accent2);background:rgba(127,176,105,.12)}
+  .conf-box.conf-medium{border-color:var(--gold);background:rgba(212,165,116,.12)}
+  .conf-box.conf-low{border-color:var(--danger);background:rgba(224,108,117,.12)}
+  .conf-box.conf-unknown{border-color:var(--border)}
+  .conf-label{font-size:.7em;color:var(--muted);margin-bottom:2px}
+  .conf-value{font-size:1.35em;font-weight:700;letter-spacing:.5px}
+  .conf-box.conf-high .conf-value{color:var(--accent2)}
+  .conf-box.conf-medium .conf-value{color:var(--gold)}
+  .conf-box.conf-low .conf-value{color:var(--danger)}
+  .conf-box.conf-unknown .conf-value{color:var(--muted)}
+
+  .fiqh-stats{display:flex;gap:10px;flex-wrap:wrap;font-size:.85em;color:var(--muted)}
+  .fiqh-stats span{padding:5px 12px;background:var(--code-bg);
+    border:1px solid var(--border);border-radius:8px;
+    display:inline-flex;align-items:center;gap:5px}
+
+  .fiqh-toolbar{
+    display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+    margin-bottom:14px;padding:10px 14px;
+    background:var(--panel2);border:1px solid var(--border);border-radius:10px;
+  }
+  .fiqh-toolbar input[type="search"]{
+    flex:1;min-width:200px;padding:8px 12px;
+    border:1px solid var(--border);border-radius:8px;
+    background:var(--code-bg);color:var(--text);font-size:.88em;
+    font-family:inherit;
+  }
+  .fiqh-toolbar input[type="search"]:focus{outline:none;border-color:var(--gold)}
+
+  .steps-container{display:flex;flex-direction:column;gap:10px}
+
+  .step-card-enhanced{
+    background:var(--panel2);
+    border:1px solid var(--border);
+    border-right:4px solid var(--accent);
+    border-radius:10px;
+    overflow:hidden;
+    transition:.15s;
+  }
+  .step-card-enhanced.type-quoted{border-right-color:var(--quoted)}
+  .step-card-enhanced.type-analysis{border-right-color:var(--analysis)}
+  .step-card-enhanced.type-inference{border-right-color:var(--inference)}
+  .step-card-enhanced.type-tarjih{border-right-color:var(--tarjih)}
+  .step-card-enhanced[open]{box-shadow:0 4px 16px rgba(0,0,0,.35)}
+
+  .step-header{
+    display:flex;align-items:center;gap:10px;
+    padding:12px 16px;cursor:pointer;list-style:none;
+    user-select:none;flex-wrap:wrap;
+  }
+  .step-header::-webkit-details-marker{display:none}
+  .step-header:hover{background:rgba(255,255,255,.03)}
+  .step-header::before{
+    content:"▸";color:var(--accent);font-size:.9em;
+    transition:transform .2s;display:inline-block;
+  }
+  .step-card-enhanced[open] .step-header::before{transform:rotate(90deg)}
+
+  .step-num{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:30px;height:30px;border-radius:50%;
+    background:var(--code-bg);border:2px solid var(--accent);
+    font-weight:700;font-size:.85em;color:var(--accent);
+    flex-shrink:0;
+  }
+  .step-card-enhanced.type-quoted .step-num{border-color:var(--quoted);color:var(--quoted)}
+  .step-card-enhanced.type-analysis .step-num{border-color:var(--analysis);color:var(--analysis)}
+  .step-card-enhanced.type-inference .step-num{border-color:var(--inference);color:var(--inference)}
+  .step-card-enhanced.type-tarjih .step-num{border-color:var(--tarjih);color:var(--tarjih)}
+
+  .step-name{font-weight:600;font-size:.95em;flex:1;min-width:120px}
+
+  .step-type-tag{
+    font-size:.72em;padding:3px 10px;border-radius:12px;font-weight:600;
+    white-space:nowrap;
+  }
+  .tag-quoted{background:rgba(127,176,105,.2);color:var(--quoted);border:1px solid var(--quoted)}
+  .tag-analysis{background:rgba(76,154,255,.2);color:var(--analysis);border:1px solid var(--analysis)}
+  .tag-inference{background:rgba(212,165,116,.2);color:var(--inference);border:1px solid var(--inference)}
+  .tag-tarjih{background:rgba(224,108,117,.2);color:var(--tarjih);border:1px solid var(--tarjih)}
+
+  .step-auth{display:flex;gap:4px;flex-wrap:wrap}
+  .auth-ref{
+    font-size:.7em;padding:2px 8px;border-radius:10px;
+    background:rgba(212,165,116,.15);color:var(--gold);
+    border:1px solid rgba(212,165,116,.35);
+  }
+
+  .step-body{
+    padding:6px 20px 18px 20px;
+    font-size:.93em;line-height:1.9;color:var(--text);
+    border-top:1px dashed var(--border);
+    margin-top:2px;
+  }
+  .step-body p{margin:8px 0}
+  .step-body strong{color:var(--gold)}
+
+  .src-ref{
+    display:inline-block;
+    background:rgba(76,154,255,.22);
+    color:var(--accent);
+    padding:0 7px;
+    border-radius:8px;
+    font-size:.85em;
+    font-weight:700;
+    direction:ltr;
+    margin:0 2px;
+    cursor:help;
+  }
+
+  .step-sources{
+    margin-top:12px;padding-top:10px;
+    border-top:1px dashed var(--border);
+    font-size:.82em;color:var(--muted);
+    display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  }
+
+  .raw-json-details{
+    margin-top:16px;
+    background:var(--panel2);
+    border:1px solid var(--border);
+    border-radius:8px;
+  }
+  .raw-json-details summary{
+    padding:10px 14px;cursor:pointer;font-size:.88em;
+    color:var(--gold);list-style:none;user-select:none;
+  }
+  .raw-json-details summary::-webkit-details-marker{display:none}
+  .raw-json-details summary:hover{background:rgba(255,255,255,.03)}
+  .raw-json-details pre{
+    margin:0;padding:12px 14px;
+    border:none;border-top:1px solid var(--border);
+    background:var(--code-bg);font-size:.78em;
+    max-height:400px;overflow-y:auto;
+  }
+
+  .fiqh-warn{
+    background:rgba(240,180,0,.1);
+    border:1px solid var(--warn);
+    border-radius:10px;
+    padding:14px 18px;
+    color:var(--warn);
+    font-size:.9em;
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  }
+
+  .no-steps{
+    text-align:center;padding:30px;color:var(--muted);
+    font-size:.92em;
+  }
+
+  @media print{
+    header,.tabs,.fiqh-toolbar,.raw-json-details,.log,.stream-out{display:none !important}
+    body{background:#fff;color:#000}
+    .panel{box-shadow:none;border-color:#ccc;background:#fff}
+    .fiqh-summary{background:#f5f5f5;border-color:#ccc}
+    .step-card-enhanced{background:#fff;border-color:#ccc;break-inside:avoid}
+    .step-body{color:#000}
+    .conf-value,.conf-label{color:#000 !important}
+    .step-body strong{color:#333}
+    .src-ref{background:#eee;color:#333}
+    .step-num{background:#eee;border-color:#333;color:#333}
+    .step-type-tag{background:#eee;border-color:#666 !important;color:#333 !important}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">⚡ Gemini Lab <span>+ محرك الاستدلال الفقهي</span></div>
+  <input type="password" id="apiKeyInput" placeholder="أدخل مفتاح Gemini API (AIza...)">
+  <button class="btn gold" id="btnSaveKey">💾 حفظ</button>
+  <button class="btn" id="btnClearKey">🗑 مسح</button>
+  <span id="keyStatus" class="status-pill"><span class="dot"></span> المفتاح غير مضبوط</span>
+</header>
+
+<div class="tabs" id="tabs">
+  <button class="tab active" data-tab="api">🧪 اختبار API</button>
+  <button class="tab" data-tab="fiqh">⚖️ العشر خطوات (فقه مالكي)</button>
+  <button class="tab" data-tab="chat">💬 محادثة</button>
+  <button class="tab" data-tab="templates">📋 قوالب جاهزة</button>
+  <button class="tab" data-tab="speed">⚡ السرعة والأسرع</button>
+  <button class="tab" data-tab="python">🐍 توليد كود Python</button>
+  <button class="tab" data-tab="about">🪪 من ابتكرك</button>
+</div>
+
+<main>
+
+  <!-- ================= API TESTER ================= -->
+  <section class="panel" id="panel-api">
+    <h2>🧪 اختبار API — Interactions · GenerateContent · Embeddings · List Models</h2>
+    <p class="sub">
+      كل الأنواع في مكان واحد. جسم الطلب الكامل يظهر أسفل مع زر نسخ.
+      عند 503/429 يتم إعادة المحاولة ثم التبديل للنموذج البديل تلقائياً.
+    </p>
+
+    <div class="row">
+      <label>نوع النقطة
+        <select id="apiEndpoint">
+          <option value="interactions" selected>POST /v1beta/interactions (الأحدث)</option>
+          <option value="generateContent">POST /v1beta/models/{model}:generateContent (legacy)</option>
+          <option value="embedContent">POST /v1beta/models/{model}:embedContent</option>
+          <option value="listModels">GET /v1beta/models</option>
+        </select>
+      </label>
+      <label>النموذج الأساسي
+        <select id="apiModel"></select>
+      </label>
+      <label>النموذج البديل (503/429)
+        <select id="apiFallback">
+          <option value="gemini-2.5-flash-lite" selected>gemini-2.5-flash-lite (الأسرع)</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+          <option value="gemini-helium">gemini-helium</option>
+          <option value="">بدون تبديل</option>
+        </select>
+      </label>
+      <label>مستوى التفكير
+        <select id="apiThinking">
+          <option value="">افتراضي</option>
+          <option value="minimal">minimal</option>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="high">high</option>
+          <option value="xhigh">xhigh</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="row">
+      <label style="flex:4">الإدخال / النص
+        <textarea id="apiInput" placeholder="اكتب النص هنا...">Explain how TCP congestion control works in two sentences.</textarea>
+      </label>
+    </div>
+
+    <div class="row">
+      <label>حد التوكنات
+        <input type="number" id="apiMaxTokens" value="8192" min="1" max="1048576">
+      </label>
+      <label style="flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;min-width:auto">
+        <input type="checkbox" id="apiStream" checked> Stream (SSE)
+      </label>
+      <button class="btn primary" id="btnRunApi">▶ تشغيل</button>
+      <button class="btn" id="btnShowRequest">📄 عرض الطلب JSON</button>
+      <button class="btn" id="btnCopyRequest">📋 نسخ الطلب</button>
+      <button class="btn" id="btnClearApiLog">🗑 مسح السجل</button>
+    </div>
+
+    <div id="apiRequestBox" class="request-box" style="display:none"></div>
+    <div id="apiStreamOut" class="stream-out" style="display:none"></div>
+    <div id="apiLog" class="log" dir="ltr"></div>
+  </section>
+
+  <!-- ================= FIQH 10 STEPS ================= -->
+  <section class="panel hidden" id="panel-fiqh">
+    <h2>⚖️ محرك العشر خطوات — الفقه المالكي</h2>
+    <p class="sub">
+      اختر المراحل المطلوبة، ارفع مصدراً (URL / PDF / TXT)، شغّل التحليل.
+      النتيجة تُعرض <strong>منسقة وقابلة للبحث والطي</strong> — وليست JSON خاماً.
+    </p>
+
+    <div class="row">
+      <label>النموذج
+        <select id="fiqhModel"></select>
+      </label>
+      <label>النموذج البديل
+        <select id="fiqhFallback">
+          <option value="gemini-2.5-flash-lite" selected>gemini-2.5-flash-lite</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+          <option value="gemini-helium">gemini-helium</option>
+          <option value="">بدون تبديل</option>
+        </select>
+      </label>
+      <label>مستوى التفكير
+        <select id="fiqhThinking">
+          <option value="high" selected>high</option>
+          <option value="medium">medium</option>
+          <option value="low">low</option>
+          <option value="xhigh">xhigh</option>
+        </select>
+      </label>
+      <label>حد التوكنات
+        <input type="number" id="fiqhMaxTokens" value="65536" min="1024" max="1048576">
+      </label>
+    </div>
+
+    <h3>المراحل العشر (checkbox لتجاوز مرحلة)</h3>
+    <div class="stage-grid" id="stageGrid"></div>
+    <div class="row" style="margin-top:4px">
+      <button class="btn sm" id="btnAllStages">✓ تحديد الكل</button>
+      <button class="btn sm" id="btnNoneStages">✗ إلغاء الكل</button>
+      <button class="btn sm" id="btnCoreStages">⚡ المراحل الأساسية (1,3,4,5,8,10)</button>
+    </div>
+
+    <h3>مصدر (URL / PDF / TXT) — اختياري</h3>
+    <div class="row">
+      <label style="flex:3">رابط PDF
+        <input type="url" id="fiqhUrl" placeholder="https://example.com/book.pdf"
+               value="https://seeasr.github.io/databrick/book/3.pdf">
+      </label>
+      <button class="btn" id="btnCheckUrl">🔍 تحقق</button>
+      <button class="btn primary" id="btnExtractUrl">📖 استخراج النص</button>
+    </div>
+    <div class="row">
+      <label>ملف PDF
+        <input type="file" id="fiqhPdf" accept="application/pdf">
+      </label>
+      <label>ملف TXT
+        <input type="file" id="fiqhTxt" accept="text/plain">
+      </label>
+      <button class="btn" id="btnClearSource">🗑 مسح المصدر</button>
+    </div>
+    <div id="sourceInfo" class="sub" style="margin-top:4px"></div>
+    <div id="sourcePreview" class="source-preview" style="display:none"></div>
+
+    <h3>السؤال</h3>
+    <div class="row">
+      <label style="flex:4">
+        <textarea id="fiqhQuestion" placeholder="ما حكم نكاح من يخشى الزنا؟">ما حكم نكاح من يخشى الزنا؟</textarea>
+      </label>
+    </div>
+
+    <div class="row">
+      <button class="btn primary" id="btnRunFiqh">▶ تشغيل التحليل (Streaming)</button>
+      <button class="btn" id="btnShowFiqhRequest">📄 عرض الطلب JSON</button>
+      <button class="btn" id="btnCopyFiqhRequest">📋 نسخ الطلب</button>
+      <button class="btn" id="btnGeneratePython">🐍 توليد كود Python</button>
+      <button class="btn" id="btnClearFiqh">🗑 مسح</button>
+    </div>
+
+    <div id="fiqhRequestBox" class="request-box" style="display:none"></div>
+    <div id="fiqhStreamOut" class="stream-out" style="display:none"></div>
+    <div id="fiqhStepsView"></div>
+    <div id="fiqhMeta"></div>
+    <div id="fiqhLog" class="log" dir="ltr"></div>
+  </section>
+
+  <!-- ================= CHAT ================= -->
+  <section class="panel hidden" id="panel-chat">
+    <h2>💬 محادثة متعددة الأدوار</h2>
+    <p class="sub">عبر <code>previous_interaction_id</code> — النموذج يحفظ السياق تلقائياً.</p>
+
+    <div class="row">
+      <label>النموذج
+        <select id="chatModel"></select>
+      </label>
+      <label>البديل
+        <select id="chatFallback">
+          <option value="gemini-2.5-flash-lite" selected>gemini-2.5-flash-lite</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+          <option value="gemini-helium">gemini-helium</option>
+          <option value="">بدون تبديل</option>
+        </select>
+      </label>
+      <label>مستوى التفكير
+        <select id="chatThinking">
+          <option value="high" selected>high</option>
+          <option value="medium">medium</option>
+          <option value="low">low</option>
+        </select>
+      </label>
+      <label>حد التوكنات
+        <input type="number" id="chatMaxTokens" value="65536" min="1024" max="1048576">
+      </label>
+    </div>
+
+    <div id="chatBox" class="stream-out" style="display:block;min-height:200px"></div>
+
+    <div class="row">
+      <label style="flex:3">رسالتك
+        <textarea id="chatInput" placeholder="اكتب رسالتك..."></textarea>
+      </label>
+      <button class="btn primary" id="btnSendChat" style="align-self:flex-end">📨 إرسال</button>
+      <button class="btn" id="btnNewChat" style="align-self:flex-end">🔄 جديدة</button>
+    </div>
+    <div id="chatLog" class="log" dir="ltr" style="max-height:150px"></div>
+  </section>
+
+  <!-- ================= TEMPLATES ================= -->
+  <section class="panel hidden" id="panel-templates">
+    <h2>📋 قوالب جاهزة</h2>
+    <p class="sub">قوالب الفقه المالكي + قوالب عامة. اضغط لملء الحقل المناسب.</p>
+    <h3>⚖️ الفقه المالكي</h3>
+    <div class="template-grid" id="fiqhTemplates"></div>
+    <h3>🌐 عامة</h3>
+    <div class="template-grid" id="generalTemplates"></div>
+  </section>
+
+  <!-- ================= SPEED ================= -->
+  <section class="panel hidden" id="panel-speed">
+    <h2>⚡ قياس السرعة — Time to First Token</h2>
+    <p class="sub">تُسجَّل تلقائياً لكل تشغيل. الأسرع يُقترح تلقائياً في القوائم.</p>
+    <div id="speedLeaderboard"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="btnClearSpeed">🗑 مسح إحصائيات السرعة</button>
+      <button class="btn" id="btnApplyFastest">⚡ تطبيق الأسرع على كل القوائم</button>
+    </div>
+  </section>
+
+  <!-- ================= PYTHON ================= -->
+  <section class="panel hidden" id="panel-python">
+    <h2>🐍 كود Python جاهز</h2>
+    <p class="sub">يُولَّد من آخر طلب (أو من الإعداد الحالي). يتضمن API key والمصادر والمراحل.</p>
+    <div class="row">
+      <button class="btn primary" id="btnRegenPython">🔄 توليد من الإعداد الحالي</button>
+      <button class="btn gold" id="btnCopyPython">📋 نسخ الكود</button>
+    </div>
+    <pre id="pythonCode" style="max-height:600px;overflow-y:auto"># اضغط "توليد" لتوليد كود Python</pre>
+  </section>
+
+  <!-- ================= ABOUT ================= -->
+  <section class="panel hidden" id="panel-about">
+    <h2>🪪 من ابتكرك؟ والنماذج المتاحة</h2>
+    <div class="about-content">
+      <p><strong>Gemini</strong> من <strong>Google DeepMind</strong>. عائلة Gemini 4 تضم
+        <strong>Hydrogen</strong>، <strong>Neon</strong>، <strong>Carbon</strong>،
+        بالإضافة إلى <strong>Helium</strong> (بديل Hydrogen).</p>
+
+      <h3>جدول النماذج</h3>
+      <ul>
+        <li><span class="badge">gemini-4-hydrogen</span> سرعة عالية · تفكير low→xhigh · 1M سياق · قد يعطي 503.</li>
+        <li><span class="badge ok">gemini-helium</span> بديل مباشر لـ Hydrogen · TTFT أقل · تفكير minimal→xhigh.</li>
+        <li><span class="badge">gemini-4-neon</span> متوسط · تفكير low→xhigh.</li>
+        <li><span class="badge">gemini-4-carbon</span> أقصى استدلال · تفكير low→high.</li>
+        <li><span class="badge ok">gemini-2.5-flash-lite</span> <strong>الأسرع في TTFT (~0.36s)</strong>.</li>
+        <li><span class="badge ok">gemini-2.5-flash</span> متوازن (~0.61s non-reasoning).</li>
+        <li><span class="badge">gemini-2.5-pro</span> استدلال عميق (~10–23s).</li>
+        <li><span class="badge">gemini-3.8-flash</span> Flash حديث مع streaming.</li>
+        <li><span class="badge">gemini-3-pro</span> متعدد الوسائط متقدم.</li>
+      </ul>
+
+      <h3>لماذا 503؟ وكيف نتعامل معه</h3>
+      <ul>
+        <li><code>503 Service Unavailable</code> = ضغط مؤقت على النموذج.</li>
+        <li>الحل: <strong>Exponential backoff</strong> (1s → 2s → 4s) ثم <strong>التبديل للنموذج البديل</strong>.</li>
+      </ul>
+
+      <h3>ملاحظات</h3>
+      <ul>
+        <li>Interactions API هو الجديد؛ <code>generateContent</code> legacy لكنه يعمل.</li>
+        <li>النموذج يتجاهل <code>temperature</code> — لا ترسلها.</li>
+        <li><code>max_output_tokens</code> يحدّ التفكير والمخرج معاً.</li>
+        <li>SSE: أضف <code>"stream": true</code> للجسم.</li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<script>
+// ==================== Constants ====================
+const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const STORAGE_KEY = 'gemini_lab_api_key';
+const SPEED_KEY = 'gemini_lab_speed_stats';
+const MAX_RETRIES = 3;
+const RETRY_BASE_MS = 1000;
+
+// ==================== Models ====================
+const MODELS = [
+  {id:'gemini-4-hydrogen',   label:'gemini-4-hydrogen (Hydrogen)',   ttftEst:1200, note:'أحدث · قد يعطي 503'},
+  {id:'gemini-helium',       label:'gemini-helium (Helium)',         ttftEst:900,  note:'بديل Hydrogen · أسرع'},
+  {id:'gemini-4-neon',       label:'gemini-4-neon (Neon)',           ttftEst:1500, note:'متوسط'},
+  {id:'gemini-4-carbon',     label:'gemini-4-carbon (Carbon)',       ttftEst:3000, note:'استدلال أقصى'},
+  {id:'gemini-2.5-flash-lite',label:'gemini-2.5-flash-lite ⚡',       ttftEst:360, note:'الأسرع في TTFT'},
+  {id:'gemini-2.5-flash',    label:'gemini-2.5-flash',               ttftEst:610, note:'متوازن'},
+  {id:'gemini-2.5-pro',      label:'gemini-2.5-pro',                 ttftEst:15000, note:'استدلال عميق'},
+  {id:'gemini-3.8-flash',    label:'gemini-3.8-flash',               ttftEst:800, note:'Flash حديث'},
+  {id:'gemini-3-pro',        label:'gemini-3-pro',                   ttftEst:12000, note:'متعدد الوسائط'},
+];
+
+// ==================== 10 Stages (Maliki) ====================
+const STAGES = [
+  {id:1,  name:'تصوير المسألة',       type:'analysis', hint:'أطراف + قيود + حال'},
+  {id:2,  name:'تحرير محل النزاع',    type:'analysis', hint:'ما اتفق عليه وما اختلف'},
+  {id:3,  name:'الحكم',               type:'quoted',   hint:'المعتمد أو الترجيح'},
+  {id:4,  name:'الأقوال',             type:'quoted',   hint:'أقوال المالكية'},
+  {id:5,  name:'الأدلة',              type:'quoted',   hint:'النصوص + الإسناد'},
+  {id:6,  name:'وجه الاستدلال',       type:'inference',hint:'ربط الدليل بالحكم'},
+  {id:7,  name:'الأصول والقواعد',     type:'quoted',   hint:'القواعد المالكية'},
+  {id:8,  name:'الترجيح',             type:'tarjih',   hint:'مقارنة + authority'},
+  {id:9,  name:'الاعتراضات',          type:'analysis', hint:'الردود والمآخذ'},
+  {id:10, name:'الخلاصة',             type:'analysis', hint:'ملخص تنفيذي'},
+];
+
+const STAGE_TYPES = {
+  quoted:    {label:'منقول',   },
+  analysis:  {label:'تحليل',   },
+  inference: {label:'استنباط', },
+  tarjih:    {label:'ترجيح',   },
+};
+
+// ==================== State ====================
+let currentInteractionId = null;
+let lastFixtureRequest = null;
+
+// ==================== Key ====================
+const apiKeyInput = document.getElementById('apiKeyInput');
+const keyStatus = document.getElementById('keyStatus');
+function getKey(){ return apiKeyInput.value.trim(); }
+function updateKeyStatus(){
+  const k = getKey();
+  keyStatus.className = 'status-pill' + (k ? ' ok' : '');
+  keyStatus.innerHTML = `<span class="dot"></span> ${k ? 'المفتاح مضبوط' : 'المفتاح غير مضبوط'}`;
+}
+apiKeyInput.value = localStorage.getItem(STORAGE_KEY) || '';
+updateKeyStatus();
+apiKeyInput.addEventListener('input', updateKeyStatus);
+document.getElementById('btnSaveKey').addEventListener('click', () => {
+  localStorage.setItem(STORAGE_KEY, getKey());
+  updateKeyStatus();
+  toast('تم حفظ المفتاح');
+});
+document.getElementById('btnClearKey').addEventListener('click', () => {
+  localStorage.removeItem(STORAGE_KEY);
+  apiKeyInput.value = '';
+  updateKeyStatus();
+  toast('تم مسح المفتاح');
+});
+function toast(msg){
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2200);
+}
+
+// ==================== Tabs ====================
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    document.querySelectorAll('.panel').forEach(p => p.classList.add('hidden'));
+    document.getElementById('panel-' + tab.dataset.tab).classList.remove('hidden');
+    if (tab.dataset.tab === 'speed') renderSpeedLeaderboard();
+    if (tab.dataset.tab === 'python') renderPythonCode();
+  });
+});
+
+// ==================== Models populate ====================
+function populateModels(){
+  document.querySelectorAll('select[id$="Model"]').forEach(sel => {
+    const current = sel.value;
+    sel.innerHTML = MODELS.map(m =>
+      `<option value="${m.id}">${m.label}${m.note ? ' — ' + m.note : ''}</option>`
+    ).join('');
+    if (current && MODELS.some(m => m.id === current)) sel.value = current;
+  });
+  const fastest = getFastestModel();
+  if (fastest){
+    document.querySelectorAll('select[id$="Model"]').forEach(sel => {
+      if (MODELS.some(m => m.id === fastest)) sel.value = fastest;
+    });
+  }
+}
+populateModels();
+
+// ==================== Logging ====================
+function log(containerId, msg, cls=''){
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const div = document.createElement('div');
+  div.className = 'log-line ' + cls;
+  div.textContent = msg;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ==================== Speed ====================
+function loadSpeedStats(){
+  try { return JSON.parse(localStorage.getItem(SPEED_KEY) || '{}'); }
+  catch { return {}; }
+}
+function recordSpeed(model, ttftMs, totalMs){
+  const s = loadSpeedStats();
+  if (!s[model]) s[model] = {runs:0, ttftSum:0, totalSum:0, bestTtft: Infinity};
+  s[model].runs++;
+  s[model].ttftSum += ttftMs;
+  s[model].totalSum += totalMs;
+  if (ttftMs < s[model].bestTtft) s[model].bestTtft = ttftMs;
+  localStorage.setItem(SPEED_KEY, JSON.stringify(s));
+}
+function getFastestModel(){
+  const s = loadSpeedStats();
+  let best = null, bestVal = Infinity;
+  for (const [m, v] of Object.entries(s)){
+    if (v.runs > 0){
+      const avg = v.ttftSum / v.runs;
+      if (avg < bestVal){ bestVal = avg; best = m; }
+    }
+  }
+  return best;
+}
+function renderSpeedLeaderboard(){
+  const el = document.getElementById('speedLeaderboard');
+  const s = loadSpeedStats();
+  const rows = Object.entries(s).map(([m, v]) => ({
+    model: m, runs: v.runs,
+    avgTtft: v.ttftSum / v.runs,
+    bestTtft: v.bestTtft,
+    avgTotal: v.totalSum / v.runs,
+    est: (MODELS.find(x => x.id === m)?.ttftEst) || null
+  })).sort((a, b) => a.avgTtft - b.avgTtft);
+
+  if (!rows.length){
+    el.innerHTML = '<p class="sub">لا توجد إحصائيات بعد. شغّل طلباً واحداً على الأقل.</p>';
+    return;
+  }
+  const fastest = rows[0];
+  el.innerHTML = `
+    <p><span class="speed-badge fast">⚡ الأسرع: ${fastest.model}</span>
+       متوسط TTFT: ${Math.round(fastest.avgTtft)}ms</p>
+    <table class="speed-table">
+      <thead><tr><th>#</th><th>النموذج</th><th>عدد التشغيلات</th>
+        <th>متوسط TTFT</th><th>أفضل TTFT</th><th>متوسط الإجمالي</th>
+        <th>تقدير الوثائق</th></tr></thead>
+      <tbody>
+        ${rows.map((r, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td>${r.model}</td>
+            <td>${r.runs}</td>
+            <td class="${r.avgTtft < 800 ? 'fast' : (r.avgTtft > 3000 ? 'slow' : '')}">${Math.round(r.avgTtft)}ms</td>
+            <td>${Math.round(r.bestTtft)}ms</td>
+            <td>${Math.round(r.avgTotal)}ms</td>
+            <td>${r.est ? '~' + r.est + 'ms' : '—'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+document.getElementById('btnClearSpeed').addEventListener('click', () => {
+  localStorage.removeItem(SPEED_KEY);
+  renderSpeedLeaderboard();
+  toast('تم مسح الإحصائيات');
+});
+document.getElementById('btnApplyFastest').addEventListener('click', () => {
+  const f = getFastestModel();
+  if (!f){ toast('لا توجد إحصائيات'); return; }
+  document.querySelectorAll('select[id$="Model"]').forEach(sel => {
+    if (MODELS.some(m => m.id === f)) sel.value = f;
+  });
+  toast(`تم تطبيق ${f}`);
+});
+
+// ==================== Streaming core ====================
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+function isRetryableStatus(status){ return [500, 502, 503, 504, 429].includes(status); }
+
+async function streamOne({model, input, thinking, maxOutputTokens, previousInteractionId,
+                          stream, apiKey, onDelta, onThought}){
+  const body = {model, input};
+  if (stream) body.stream = true;
+  const gen = {};
+  if (thinking) gen.thinking_level = thinking;
+  if (maxOutputTokens) gen.max_output_tokens = maxOutputTokens;
+  if (Object.keys(gen).length) body.generation_config = gen;
+  if (previousInteractionId) body.previous_interaction_id = previousInteractionId;
+
+  const startedAt = performance.now();
+  let firstTokenAt = null;
+  let fullText = '';
+  let thoughts = '';
+  let finalInteraction = null;
+  let lastEvent = '';
+
+  const res = await fetch(API_BASE + '/interactions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+      'Accept': stream ? 'text/event-stream' : 'application/json'
+    },
+    body: JSON.stringify(body)
+  });
+
+  if (!res.ok){
+    const txt = await res.text();
+    const err = new Error(`HTTP ${res.status}: ${txt.slice(0, 500)}`);
+    err.status = res.status;
+    err.body = txt;
+    throw err;
+  }
+
+  const ct = res.headers.get('content-type') || '';
+  const isSSE = ct.includes('event-stream');
+
+  if (!isSSE){
+    const data = await res.json();
+    const totalMs = performance.now() - startedAt;
+    const extracted = extractFromInteraction(data);
+    if (extracted.thought && onThought) onThought(extracted.thought);
+    if (extracted.text && onDelta) onDelta(extracted.text);
+    return {finalInteraction: data, ttftMs: totalMs, totalMs,
+            text: extracted.text, thoughts: extracted.thought};
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true){
+    const {done, value} = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, {stream: true});
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+
+    for (const line of lines){
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      if (trimmed.startsWith('event:')){ lastEvent = trimmed.slice(6).trim(); continue; }
+      if (!trimmed.startsWith('data:')) continue;
+      const payload = trimmed.slice(5).trim();
+      if (!payload || payload === '[DONE]') continue;
+
+      let data;
+      try { data = JSON.parse(payload); } catch { continue; }
+
+      if (data.interaction) finalInteraction = data.interaction;
+      else if (data.type === 'interaction.complete' || lastEvent === 'interaction.complete')
+        finalInteraction = data;
+
+      const deltas = extractDeltaText(data, lastEvent);
+      for (const d of deltas){
+        if (firstTokenAt === null) firstTokenAt = performance.now();
+        if (d.kind === 'text'){
+          fullText += d.text;
+          if (onDelta) onDelta(d.text);
+        } else if (d.kind === 'thought'){
+          thoughts += d.text;
+          if (onThought) onThought(d.text);
+        }
+      }
+    }
+  }
+
+  const totalMs = performance.now() - startedAt;
+  const ttftMs = firstTokenAt !== null ? firstTokenAt - startedAt : totalMs;
+
+  if (!finalInteraction && (fullText || thoughts)){
+    finalInteraction = {steps: [
+      ...(thoughts ? [{type:'thought', summary:[{text:thoughts}]}] : []),
+      ...(fullText ? [{type:'model_output', content:[{type:'text', text:fullText}]}] : [])
+    ]};
+  }
+  return {finalInteraction, ttftMs, totalMs, text: fullText, thoughts};
+}
+
+function extractDeltaText(data, eventName){
+  const out = [];
+  if (data.delta){
+    const d = data.delta;
+    if (d.type === 'text' && typeof d.text === 'string') out.push({kind:'text', text:d.text});
+    else if (d.type === 'thought_summary' && typeof d.text === 'string') out.push({kind:'thought', text:d.text});
+    else if (typeof d.text === 'string' && d.text) out.push({kind:'text', text:d.text});
+  }
+  const parts = data.candidates?.[0]?.content?.parts;
+  if (Array.isArray(parts)){
+    for (const p of parts){
+      if (typeof p.text === 'string'){
+        const isThought = p.thought === true || p.thoughtSignature;
+        out.push({kind: isThought ? 'thought' : 'text', text: p.text});
+      }
+    }
+  }
+  if (!out.length && typeof data.text === 'string' && data.text){
+    const kind = (eventName || '').includes('thought') ? 'thought' : 'text';
+    out.push({kind, text: data.text});
+  }
+  return out;
+}
+
+function extractFromInteraction(data){
+  let text = '', thought = '';
+  if (Array.isArray(data.steps)){
+    for (const s of data.steps){
+      if (s.type === 'thought' && Array.isArray(s.summary)){
+        thought += s.summary.map(x => x.text || '').join('');
+      } else if (s.type === 'model_output' && Array.isArray(s.content)){
+        text += s.content.map(c => c.text || '').join('');
+      }
+    }
+  }
+  if (!text && typeof data.output_text === 'string') text = data.output_text;
+  return {text, thought};
+}
+
+async function runWithFallback({
+  primaryModel, fallbackModel, input, thinking, maxOutputTokens,
+  previousInteractionId, stream, logId, onDelta, onThought
+}){
+  const key = getKey();
+  if (!key) throw new Error('أدخل مفتاح API أولاً.');
+
+  const models = [primaryModel];
+  if (fallbackModel && fallbackModel !== primaryModel) models.push(fallbackModel);
+
+  let lastErr = null;
+  for (let mi = 0; mi < models.length; mi++){
+    const model = models[mi];
+    const isFallback = mi > 0;
+    if (isFallback) log(logId, `⚠️ التبديل إلى النموذج البديل: ${model}`, 'log-warn');
+
+    for (let attempt = 0; attempt < MAX_RETRIES; attempt++){
+      if (attempt > 0){
+        const wait = RETRY_BASE_MS * Math.pow(2, attempt - 1);
+        log(logId, `⏳ إعادة المحاولة ${attempt}/${MAX_RETRIES-1} بعد ${wait}ms...`, 'log-info');
+        await sleep(wait);
+      }
+      log(logId, `POST /interactions  [model=${model}, attempt=${attempt+1}]`, 'log-info');
+
+      try {
+        const result = await streamOne({
+          model, input, thinking, maxOutputTokens,
+          previousInteractionId: isFallback ? null : previousInteractionId,
+          stream, apiKey: key, onDelta, onThought
+        });
+        return {...result, modelUsed: model, isFallback};
+      } catch (err){
+        lastErr = err;
+        const status = err.status;
+        const retryable = status ? isRetryableStatus(status) : true;
+        if (retryable){
+          log(logId, `[HTTP ${status || 'NET'}] ${err.message.slice(0,200)}`, 'log-warn');
+          if (attempt < MAX_RETRIES - 1) continue;
+          break;
+        } else {
+          log(logId, `[HTTP ${status}] ${err.message.slice(0,200)}`, 'log-err');
+          throw err;
+        }
+      }
+    }
+  }
+  throw lastErr || new Error('فشلت جميع المحاولات.');
+}
+
+// ==================== API TESTER ====================
+function buildApiRequest(){
+  const endpoint = document.getElementById('apiEndpoint').value;
+  const model = document.getElementById('apiModel').value;
+  const input = document.getElementById('apiInput').value.trim();
+  const thinking = document.getElementById('apiThinking').value;
+  const maxTokens = parseInt(document.getElementById('apiMaxTokens').value) || 8192;
+  const stream = document.getElementById('apiStream').checked;
+
+  if (endpoint === 'interactions'){
+    const body = {model, input};
+    if (stream) body.stream = true;
+    const gen = {};
+    if (thinking) gen.thinking_level = thinking;
+    if (maxTokens) gen.max_output_tokens = maxTokens;
+    if (Object.keys(gen).length) body.generation_config = gen;
+    return {method:'POST', url: API_BASE + '/interactions', body};
+  }
+  if (endpoint === 'generateContent'){
+    const body = {contents: [{parts: [{text: input}]}]};
+    const gen = {};
+    if (thinking) gen.thinkingConfig = {thinkingLevel: thinking};
+    if (maxTokens) gen.maxOutputTokens = maxTokens;
+    if (Object.keys(gen).length) gen.generationConfig = gen;
+    return {method:'POST', url: `${API_BASE}/models/${model}:generateContent`, body};
+  }
+  if (endpoint === 'embedContent'){
+    return {method:'POST', url: `${API_BASE}/models/${model}:embedContent`,
+      body: {model: `models/${model}`, content: {parts: [{text: input}]}}};
+  }
+  if (endpoint === 'listModels') return {method:'GET', url: `${API_BASE}/models`};
+  throw new Error('نوع نقطة غير معروف');
+}
+
+document.getElementById('btnShowRequest').addEventListener('click', () => {
+  const req = buildApiRequest();
+  const box = document.getElementById('apiRequestBox');
+  const masked = {...req, headers: {'x-goog-api-key': '***'}};
+  box.style.display = 'block';
+  box.textContent = JSON.stringify(masked, null, 2);
+});
+document.getElementById('btnCopyRequest').addEventListener('click', async () => {
+  const req = buildApiRequest();
+  const masked = {...req, headers: {'x-goog-api-key': '***'}};
+  try { await navigator.clipboard.writeText(JSON.stringify(masked, null, 2)); toast('تم نسخ الطلب'); }
+  catch { toast('فشل النسخ'); }
+});
+document.getElementById('btnClearApiLog').addEventListener('click', () => {
+  document.getElementById('apiLog').innerHTML = '';
+  const out = document.getElementById('apiStreamOut');
+  out.style.display = 'none';
+  out.innerHTML = '';
+});
+
+document.getElementById('btnRunApi').addEventListener('click', async () => {
+  const btn = document.getElementById('btnRunApi');
+  const logId = 'apiLog';
+  document.getElementById('apiLog').innerHTML = '';
+  const out = document.getElementById('apiStreamOut');
+  out.style.display = 'block';
+  out.innerHTML = '';
+  btn.disabled = true;
+
+  const endpoint = document.getElementById('apiEndpoint').value;
+  const model = document.getElementById('apiModel').value;
+  const fallback = document.getElementById('apiFallback').value;
+  const input = document.getElementById('apiInput').value.trim();
+  const thinking = document.getElementById('apiThinking').value;
+  const maxTokens = parseInt(document.getElementById('apiMaxTokens').value) || 8192;
+  const stream = document.getElementById('apiStream').checked;
+  const key = getKey();
+
+  if (!key){ log(logId, '[FAIL] أدخل مفتاح API', 'log-err'); btn.disabled = false; return; }
+
+  try {
+    if (endpoint === 'listModels'){
+      log(logId, 'GET /v1beta/models', 'log-info');
+      const res = await fetch(API_BASE + '/models', {headers: {'x-goog-api-key': key}});
+      const data = await res.json();
+      log(logId, `[HTTP ${res.status}]`, res.ok ? 'log-ok' : 'log-err');
+      out.textContent = JSON.stringify(data, null, 2);
+      return;
+    }
+    if (endpoint === 'embedContent'){
+      log(logId, `POST /models/${model}:embedContent`, 'log-info');
+      const res = await fetch(`${API_BASE}/models/${model}:embedContent`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json', 'x-goog-api-key': key},
+        body: JSON.stringify({model: `models/${model}`, content: {parts:[{text: input}]}})
+      });
+      const data = await res.json();
+      log(logId, `[HTTP ${res.status}]`, res.ok ? 'log-ok' : 'log-err');
+      const vec = data.embedding?.values || data.embeddings?.[0]?.values;
+      out.textContent = vec ? `Embedding dim=${vec.length}\nFirst 5: ${vec.slice(0,5).map(x=>x.toFixed(4)).join(', ')}` : JSON.stringify(data, null, 2);
+      return;
+    }
+    if (endpoint === 'generateContent'){
+      log(logId, `POST /models/${model}:generateContent`, 'log-info');
+      const body = {contents: [{parts:[{text: input}]}]};
+      const gen = {};
+      if (thinking) gen.thinkingConfig = {thinkingLevel: thinking};
+      if (maxTokens) gen.maxOutputTokens = maxTokens;
+      if (Object.keys(gen).length) gen.generationConfig = gen;
+      const res = await fetch(`${API_BASE}/models/${model}:generateContent`, {
+        method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':key},
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      log(logId, `[HTTP ${res.status}]`, res.ok ? 'log-ok' : 'log-err');
+      const txt = data.candidates?.[0]?.content?.parts?.map(p=>p.text).join('') || '';
+      out.textContent = txt || JSON.stringify(data, null, 2);
+      return;
+    }
+
+    let fullText = '', thoughts = '';
+    let firstDeltaSeen = false;
+    const result = await runWithFallback({
+      primaryModel: model, fallbackModel: fallback,
+      input, thinking, maxOutputTokens: maxTokens,
+      previousInteractionId: null, stream, logId,
+      onDelta: (t) => {
+        if (!firstDeltaSeen){ firstDeltaSeen = true; out.textContent = ''; }
+        fullText += t;
+        out.textContent += t;
+        out.scrollTop = out.scrollHeight;
+      },
+      onThought: (t) => { thoughts += t; }
+    });
+    recordSpeed(result.modelUsed, result.ttftMs, result.totalMs);
+    if (!fullText){
+      const ext = extractFromInteraction(result.finalInteraction || {});
+      fullText = ext.text;
+      out.textContent = fullText;
+    }
+    log(logId, `✅ TTFT=${Math.round(result.ttftMs)}ms  Total=${Math.round(result.totalMs)}ms  model=${result.modelUsed}`,
+        result.isFallback ? 'log-warn' : 'log-ok');
+  } catch (err){
+    log(logId, '[FAIL] ' + err.message, 'log-err');
+    if (err.status === 503) log(logId, '💡 جرّب نموذجاً بديلاً أو أعد المحاولة.', 'log-gold');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ==================== FIQH: stages UI ====================
+function renderStages(){
+  const grid = document.getElementById('stageGrid');
+  grid.innerHTML = STAGES.map(s => `
+    <label class="stage-item checked" data-id="${s.id}">
+      <input type="checkbox" checked data-stage="${s.id}">
+      <span>${s.id}. ${s.name}</span>
+      <span class="tag tag-${s.type}">${STAGE_TYPES[s.type].label}</span>
+    </label>
+  `).join('');
+  grid.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      cb.closest('.stage-item').classList.toggle('checked', cb.checked);
+    });
+  });
+}
+renderStages();
+
+document.getElementById('btnAllStages').addEventListener('click', () => {
+  document.querySelectorAll('#stageGrid input[type="checkbox"]').forEach(cb => {
+    cb.checked = true;
+    cb.closest('.stage-item').classList.add('checked');
+  });
+});
+document.getElementById('btnNoneStages').addEventListener('click', () => {
+  document.querySelectorAll('#stageGrid input[type="checkbox"]').forEach(cb => {
+    cb.checked = false;
+    cb.closest('.stage-item').classList.remove('checked');
+  });
+});
+document.getElementById('btnCoreStages').addEventListener('click', () => {
+  const core = new Set([1,3,4,5,8,10]);
+  document.querySelectorAll('#stageGrid input[type="checkbox"]').forEach(cb => {
+    const id = parseInt(cb.dataset.stage);
+    cb.checked = core.has(id);
+    cb.closest('.stage-item').classList.toggle('checked', cb.checked);
+  });
+});
+function getSelectedStages(){
+  const out = [];
+  document.querySelectorAll('#stageGrid input[type="checkbox"]').forEach(cb => {
+    if (cb.checked) out.push(parseInt(cb.dataset.stage));
+  });
+  return out;
+}
+
+// ==================== Source: URL + PDF + TXT ====================
+let sourceText = '';
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+function setSource(text, name, pages){
+  sourceText = text.slice(0, 60000);
+  document.getElementById('sourceInfo').textContent =
+    `✅ ${name} — ${pages || '?'} صفحة — ${sourceText.length} حرف`;
+  const prev = document.getElementById('sourcePreview');
+  prev.style.display = 'block';
+  prev.textContent = sourceText.slice(0, 400) + '...';
+}
+document.getElementById('btnClearSource').addEventListener('click', () => {
+  sourceText = '';
+  document.getElementById('sourceInfo').textContent = '';
+  document.getElementById('sourcePreview').style.display = 'none';
+  document.getElementById('fiqhPdf').value = '';
+  document.getElementById('fiqhTxt').value = '';
+  document.getElementById('fiqhUrl').value = '';
+});
+
+async function extractPdfFromUrl(url){
+  const pdf = await pdfjsLib.getDocument({url, cors:'anonymous', withCredentials:false}).promise;
+  let text = '';
+  for (let i = 1; i <= pdf.numPages; i++){
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('') + '\n';
+  }
+  return {text: text.replace(/[ \t]+/g, ' ').trim(), pages: pdf.numPages};
+}
+
+document.getElementById('btnCheckUrl').addEventListener('click', async () => {
+  const btn = document.getElementById('btnCheckUrl');
+  const url = document.getElementById('fiqhUrl').value.trim();
+  const info = document.getElementById('sourceInfo');
+  if (!url){ info.textContent = '⚠️ أدخل رابطاً أولاً'; return; }
+  btn.disabled = true;
+  info.textContent = '⏳ التحقق من الرابط...';
+  try {
+    const pdf = await pdfjsLib.getDocument({url, cors:'anonymous', withCredentials:false}).promise;
+    const firstPage = await pdf.getPage(1);
+    const content = await firstPage.getTextContent();
+    const firstText = content.items.map(it => it.str).join(' ').slice(0, 80);
+    info.textContent = `✅ الرابط صالح — PDF بـ ${pdf.numPages} صفحة — أول نص: "${firstText}..."`;
+    toast('✅ الرابط صالح');
+  } catch (err){
+    info.textContent = `❌ فشل: ${err.message || 'CORS أو رابط غير صالح'}`;
+    toast('❌ الرابط غير صالح');
+  } finally { btn.disabled = false; }
+});
+
+document.getElementById('btnExtractUrl').addEventListener('click', async () => {
+  const btn = document.getElementById('btnExtractUrl');
+  const url = document.getElementById('fiqhUrl').value.trim();
+  const info = document.getElementById('sourceInfo');
+  if (!url){ info.textContent = '⚠️ أدخل رابطاً أولاً'; return; }
+  btn.disabled = true;
+  info.textContent = '⏳ استخراج النص...';
+  try {
+    const {text, pages} = await extractPdfFromUrl(url);
+    setSource(text, url.split('/').pop() || 'URL PDF', pages);
+    toast('تم استخراج النص');
+  } catch (err){
+    info.textContent = `❌ فشل: ${err.message || 'CORS أو رابط غير صالح'}`;
+  } finally { btn.disabled = false; }
+});
+
+document.getElementById('fiqhPdf').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    document.getElementById('sourceInfo').textContent = `⏳ استخراج: ${file.name}...`;
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+    let text = '';
+    for (let i = 1; i <= pdf.numPages; i++){
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      text += content.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('') + '\n';
+    }
+    setSource(text.replace(/[ \t]+/g, ' ').trim(), file.name, pdf.numPages);
+    toast('تم استخراج PDF');
+  } catch (err){
+    document.getElementById('sourceInfo').textContent = '❌ فشل: ' + err.message;
+  }
+});
+
+document.getElementById('fiqhTxt').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    setSource(text, file.name, null);
+    toast('تم تحميل TXT');
+  } catch (err){
+    document.getElementById('sourceInfo').textContent = '❌ فشل: ' + err.message;
+  }
+});
+
+// ==================== Build Fiqh Prompt ====================
+function buildFiqhPrompt(){
+  const selected = getSelectedStages();
+  const question = document.getElementById('fiqhQuestion').value.trim();
+  if (!question) throw new Error('اكتب السؤال');
+  if (!selected.length) throw new Error('اختر مرحلة واحدة على الأقل');
+
+  const stageLines = selected.map(id => {
+    const s = STAGES.find(x => x.id === id);
+    return `${s.id}. ${s.name} → step_type="${s.type}" — ${s.hint}`;
+  }).join('\n');
+
+  const schemaExample = selected.map(id => {
+    const s = STAGES.find(x => x.id === id);
+    return `    {"index": ${s.id}, "name": "${s.name}", "step_type": "${s.type}", "content": "...", "sources": []}`;
+  }).join(',\n');
+
+  let prompt = `أنت محلل فقهي مالكي. أنتج تحليلاً من ${selected.length} خطوة بالترتيب المطلوب فقط، وكل خطوة تحمل step_type من: quoted / analysis / inference / tarjih.
+
+قواعد صارمة:
+1. لا تخترع نصاً ولا قولاً ولا مصدراً. كل ما تكتبه إما منقول من المصدر أو تحليل/استنتاج مبني عليه.
+2. إن لم يتضح الجواب من المصدر فاكتب: "لا يتضح من السياق" ولا تخترع.
+3. الترجيح (إن طُلب) لا يُنتج حكماً جديداً، بل يقارن الأقوال ويشير إلى authority: معتمد / مشهور / راجح / ضعيف / رواية.
+4. اذكر أرقام المصادر [1] [2] عند كل نقل.
+5. لا تُصدر فتوى؛ قدّم التحليل فقط.
+
+الخطوات المطلوبة (${selected.length}):
+${stageLines}
+
+`;
+  if (sourceText) prompt += `المصدر (مقتطف):\n${sourceText}\n\n`;
+  prompt += `السؤال: ${question}
+
+أرجع JSON فقط بهذا الشكل:
+{
+  "steps": [
+${schemaExample}
+  ],
+  "final_confidence": "high|medium|low"
+}`;
+  return {prompt, selected, question};
+}
+
+function buildFiqhRequestBody(){
+  const {prompt, selected, question} = buildFiqhPrompt();
+  const model = document.getElementById('fiqhModel').value;
+  const thinking = document.getElementById('fiqhThinking').value;
+  const maxTokens = parseInt(document.getElementById('fiqhMaxTokens').value) || 65536;
+  return {
+    body: {model, input: prompt, stream: true,
+           generation_config: {thinking_level: thinking, max_output_tokens: maxTokens}},
+    selected, question, model
+  };
+}
+
+document.getElementById('btnShowFiqhRequest').addEventListener('click', () => {
+  try {
+    const {body} = buildFiqhRequestBody();
+    const box = document.getElementById('fiqhRequestBox');
+    box.style.display = 'block';
+    box.textContent = JSON.stringify(body, null, 2);
+  } catch (err){ log('fiqhLog', '[FAIL] ' + err.message, 'log-err'); }
+});
+document.getElementById('btnCopyFiqhRequest').addEventListener('click', async () => {
+  try {
+    const {body} = buildFiqhRequestBody();
+    await navigator.clipboard.writeText(JSON.stringify(body, null, 2));
+    toast('تم نسخ الطلب');
+  } catch (err){ toast('فشل: ' + err.message); }
+});
+document.getElementById('btnClearFiqh').addEventListener('click', () => {
+  document.getElementById('fiqhLog').innerHTML = '';
+  document.getElementById('fiqhStepsView').innerHTML = '';
+  document.getElementById('fiqhMeta').innerHTML = '';
+  document.getElementById('fiqhStreamOut').style.display = 'none';
+  document.getElementById('fiqhStreamOut').innerHTML = '';
+  document.getElementById('fiqhRequestBox').style.display = 'none';
+});
+
+// ==================== Parse + Render ====================
+function parseStepsJson(text){
+  let s = text.trim();
+  const fenceMatch = s.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (fenceMatch) s = fenceMatch[1].trim();
+  const start = s.indexOf('{');
+  const end = s.lastIndexOf('}');
+  if (start >= 0 && end > start) s = s.slice(start, end + 1);
+  try { return JSON.parse(s); }
+  catch {
+    try { return JSON.parse(s.replace(/,\s*}/g, '}').replace(/,\s*]/g, ']')); }
+    catch { return null; }
+  }
+}
+
+function escapeHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function uniqueSourcesCount(steps){
+  const set = new Set();
+  steps.forEach(s => (s.sources || []).forEach(n => set.add(n)));
+  return set.size;
+}
+function countType(steps, type){
+  return steps.filter(s => s.step_type === type).length;
+}
+
+function formatContentToHtml(content){
+  let html = escapeHtml(content || '');
+  html = html.replace(/\n\n+/g, '\n\n');
+  html = html.replace(/\[(\d+)\]/g, '<span class="src-ref" title="مصدر $1">[$1]</span>');
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  const paragraphs = html.split(/\n\n+/).map(p => {
+    const withBreaks = p.replace(/\n/g, '<br>');
+    return `<p>${withBreaks}</p>`;
+  }).join('');
+  return paragraphs;
+}
+
+function formatStepsAsText(data){
+  let out = `الثقة النهائية: ${data.final_confidence || '?'}\n`;
+  out += `${'═'.repeat(50)}\n\n`;
+  (data.steps || []).forEach(s => {
+    out += `【${s.index}】${s.name || ''}  [${STAGE_TYPES[s.step_type]?.label || s.step_type || '?'}]\n`;
+    out += `${'─'.repeat(40)}\n`;
+    out += `${s.content || ''}\n`;
+    if (s.sources && s.sources.length)
+      out += `\n📚 المصادر: ${s.sources.map(n => '[' + n + ']').join(' ')}\n`;
+    if (s.authority_refs && s.authority_refs.length)
+      out += `⚖️ المرجعية: ${s.authority_refs.join(' · ')}\n`;
+    out += '\n';
+  });
+  return out;
+}
+
+function renderStepsView(data){
+  const view = document.getElementById('fiqhStepsView');
+
+  // Handle: no valid JSON
+  if (!data || !Array.isArray(data.steps) || !data.steps.length){
+    view.innerHTML = `
+      <div class="fiqh-warn">
+        <span>⚠️ لم يُرجع النموذج JSON منظماً. راجع النص الخام في الأعلى.</span>
+      </div>
+    `;
+    return;
+  }
+
+  const steps = data.steps;
+  const conf = (data.final_confidence || '').toLowerCase();
+  const confClass = conf === 'high' ? 'conf-high'
+                  : conf === 'medium' ? 'conf-medium'
+                  : conf === 'low' ? 'conf-low'
+                  : 'conf-unknown';
+  const confLabel = conf === 'high' ? 'عالية'
+                  : conf === 'medium' ? 'متوسطة'
+                  : conf === 'low' ? 'منخفضة'
+                  : 'غير محدد';
+
+  const totalSources = uniqueSourcesCount(steps);
+  const tarjihCount = countType(steps, 'tarjih');
+  const quotedCount = countType(steps, 'quoted');
+
+  const stepsHtml = steps.map(s => {
+    const type = s.step_type || 'analysis';
+    const typeLabel = STAGE_TYPES[type]?.label || type;
+    const contentHtml = formatContentToHtml(s.content || '');
+
+    const authHtml = (s.authority_refs || []).length
+      ? `<span class="step-auth">${s.authority_refs.map(a =>
+          `<span class="auth-ref">${escapeHtml(a)}</span>`).join('')}</span>`
+      : '';
+
+    const sourcesHtml = (s.sources || []).length
+      ? `<div class="step-sources">
+           <span>📚 المصادر:</span>
+           ${s.sources.map(n =>
+             `<span class="src-ref" title="مصدر ${n}">[${n}]</span>`).join('')}
+         </div>`
+      : '';
+
+    return `
+      <details class="step-card-enhanced type-${type}" data-step="${s.index}">
+        <summary class="step-header">
+          <span class="step-num">${s.index}</span>
+          <span class="step-name">${escapeHtml(s.name || '')}</span>
+          <span class="step-type-tag tag-${type}">${escapeHtml(typeLabel)}</span>
+          ${authHtml}
+        </summary>
+        <div class="step-body">
+          ${contentHtml}
+          ${sourcesHtml}
+        </div>
+      </details>
+    `;
+  }).join('');
+
+  view.innerHTML = `
+    <div class="fiqh-result">
+      <div class="fiqh-summary">
+        <div class="conf-box ${confClass}">
+          <span class="conf-label">الثقة النهائية</span>
+          <span class="conf-value">${escapeHtml(confLabel)}</span>
+        </div>
+        <div class="fiqh-stats">
+          <span>📊 ${steps.length} خطوة</span>
+          <span>📚 ${totalSources} مصدر</span>
+          <span>📖 ${quotedCount} منقول</span>
+          <span>⚖️ ${tarjihCount} ترجيح</span>
+        </div>
+      </div>
+
+      <div class="fiqh-toolbar">
+        <input type="search" id="fiqhSearch" placeholder="🔍 بحث في الخطوات والمحتوى...">
+        <button class="btn sm" id="btnViewCompact" title="طي كل الخطوات">📄 مختصر</button>
+        <button class="btn sm" id="btnViewFull" title="فتح كل الخطوات">📖 تفصيلي</button>
+        <button class="btn sm" id="btnExpandAllSteps">⬇ فتح الكل</button>
+        <button class="btn sm" id="btnCollapseAllSteps">⬆ طي الكل</button>
+        <button class="btn sm" id="btnCopyResultText">📋 نسخ كنص</button>
+        <button class="btn sm" id="btnPrintResult">🖨 طباعة</button>
+      </div>
+
+      <div class="steps-container" id="stepsContainer">
+        ${stepsHtml}
+      </div>
+
+      <details class="raw-json-details">
+        <summary>🔧 عرض JSON الخام (للمبرمجين)</summary>
+        <pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>
+      </details>
+    </div>
+  `;
+
+  // ---- Wire toolbar ----
+  const searchInput = document.getElementById('fiqhSearch');
+  searchInput.addEventListener('input', () => {
+    const q = searchInput.value.trim().toLowerCase();
+    let visible = 0;
+    document.querySelectorAll('#stepsContainer .step-card-enhanced').forEach(card => {
+      const text = card.textContent.toLowerCase();
+      const match = !q || text.includes(q);
+      card.style.display = match ? '' : 'none';
+      if (match) visible++;
+    });
+  });
+
+  document.getElementById('btnExpandAllSteps').addEventListener('click', () => {
+    document.querySelectorAll('#stepsContainer .step-card-enhanced').forEach(c => c.open = true);
+  });
+  document.getElementById('btnCollapseAllSteps').addEventListener('click', () => {
+    document.querySelectorAll('#stepsContainer .step-card-enhanced').forEach(c => c.open = false);
+  });
+  document.getElementById('btnViewCompact').addEventListener('click', () => {
+    document.querySelectorAll('#stepsContainer .step-card-enhanced').forEach(c => c.open = false);
+    toast('عرض مختصر');
+  });
+  document.getElementById('btnViewFull').addEventListener('click', () => {
+    document.querySelectorAll('#stepsContainer .step-card-enhanced').forEach(c => c.open = true);
+    toast('عرض تفصيلي');
+  });
+  document.getElementById('btnCopyResultText').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(formatStepsAsText(data));
+      toast('تم نسخ التحليل كنص');
+    } catch { toast('فشل النسخ'); }
+  });
+  document.getElementById('btnPrintResult').addEventListener('click', () => {
+    window.print();
+  });
+}
+
+// Open all steps before printing
+window.addEventListener('beforeprint', () => {
+  document.querySelectorAll('.step-card-enhanced').forEach(c => c.open = true);
+});
+
+// ==================== Run Fiqh ====================
+document.getElementById('btnRunFiqh').addEventListener('click', async () => {
+  const btn = document.getElementById('btnRunFiqh');
+  const logId = 'fiqhLog';
+  const out = document.getElementById('fiqhStreamOut');
+  document.getElementById('fiqhLog').innerHTML = '';
+  document.getElementById('fiqhStepsView').innerHTML = '';
+  document.getElementById('fiqhMeta').innerHTML = '';
+  out.style.display = 'block';
+  out.innerHTML = '';
+  btn.disabled = true;
+
+  const model = document.getElementById('fiqhModel').value;
+  const fallback = document.getElementById('fiqhFallback').value;
+  const thinking = document.getElementById('fiqhThinking').value;
+  const maxTokens = parseInt(document.getElementById('fiqhMaxTokens').value) || 65536;
+
+  let prompt, selected, question;
+  try {
+    ({prompt, selected, question} = buildFiqhPrompt());
+  } catch (err){
+    log(logId, '[FAIL] ' + err.message, 'log-err');
+    btn.disabled = false;
+    return;
+  }
+
+  log(logId, `⚖️ تحليل: ${question}`, 'log-info');
+  log(logId, `📋 المراحل: ${selected.join(', ')}`, 'log-info');
+  log(logId, `📚 مصدر: ${sourceText ? 'نعم (' + sourceText.length + ' حرف)' : 'لا'}`, 'log-info');
+
+  let accumulated = '';
+  let firstDeltaSeen = false;
+
+  try {
+    const result = await runWithFallback({
+      primaryModel: model, fallbackModel: fallback,
+      input: prompt, thinking, maxOutputTokens: maxTokens,
+      previousInteractionId: null, stream: true, logId,
+      onDelta: (t) => {
+        if (!firstDeltaSeen){ firstDeltaSeen = true; out.textContent = ''; }
+        accumulated += t;
+        out.textContent = accumulated;
+        out.scrollTop = out.scrollHeight;
+      },
+      onThought: () => {}
+    });
+
+    recordSpeed(result.modelUsed, result.ttftMs, result.totalMs);
+    log(logId, `✅ TTFT=${Math.round(result.ttftMs)}ms  Total=${Math.round(result.totalMs)}ms  model=${result.modelUsed}`,
+        result.isFallback ? 'log-warn' : 'log-ok');
+
+    // Parse JSON
+    let parsed = parseStepsJson(accumulated);
+    if (!parsed && result.finalInteraction){
+      const ext = extractFromInteraction(result.finalInteraction);
+      if (ext.text) parsed = parseStepsJson(ext.text);
+    }
+
+    if (parsed && parsed.steps){
+      renderStepsView(parsed);
+      log(logId, `📊 ${parsed.steps.length} خطوة — الثقة: ${parsed.final_confidence || '?'}`, 'log-ok');
+    } else {
+      renderStepsView(null);
+      log(logId, '⚠️ لم يُرجع النموذج JSON منظماً.', 'log-warn');
+    }
+
+    document.getElementById('fiqhMeta').innerHTML = `
+      <span class="speed-badge ${result.ttftMs < 800 ? 'fast' : (result.ttftMs > 3000 ? 'slow' : '')}">
+        TTFT: ${Math.round(result.ttftMs)}ms
+      </span>
+      <span class="speed-badge">Total: ${Math.round(result.totalMs)}ms</span>
+      <span class="speed-badge">Model: ${result.modelUsed}</span>
+      ${result.isFallback ? '<span class="speed-badge slow">⚠️ Fallback</span>' : ''}
+    `;
+
+    lastFixtureRequest = {
+      kind: 'fiqh', model, fallback, thinking, maxTokens,
+      prompt, selected, question,
+      sourceText: sourceText ? sourceText.slice(0, 5000) : ''
+    };
+
+  } catch (err){
+    log(logId, '[FAIL] ' + err.message, 'log-err');
+    if (err.status === 503)
+      log(logId, '💡 503: ضغط مؤقت. جرّب نموذجاً بديلاً أو أعد المحاولة.', 'log-gold');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ==================== CHAT ====================
+function addChatMessage(role, text){
+  const box = document.getElementById('chatBox');
+  const div = document.createElement('div');
+  div.style.padding = '6px 10px';
+  div.style.margin = '4px 0';
+  div.style.borderRadius = '8px';
+  div.style.fontSize = '.88em';
+  if (role === 'user'){
+    div.style.background = 'rgba(76,154,255,.15)';
+    div.style.border = '1px solid rgba(76,154,255,.35)';
+    div.style.textAlign = 'right';
+    div.textContent = 'أنت: ' + text;
+  } else {
+    div.style.background = 'rgba(127,176,105,.12)';
+    div.style.border = '1px solid rgba(127,176,105,.3)';
+    div.textContent = 'Gemini: ' + text;
+  }
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+document.getElementById('btnNewChat').addEventListener('click', () => {
+  currentInteractionId = null;
+  document.getElementById('chatBox').innerHTML = '';
+  document.getElementById('chatLog').innerHTML = '';
+  toast('محادثة جديدة');
+});
+document.getElementById('btnSendChat').addEventListener('click', async () => {
+  const btn = document.getElementById('btnSendChat');
+  const input = document.getElementById('chatInput');
+  const message = input.value.trim();
+  if (!message) return;
+  addChatMessage('user', message);
+  input.value = '';
+  btn.disabled = true;
+  const model = document.getElementById('chatModel').value;
+  const fallback = document.getElementById('chatFallback').value;
+  const thinking = document.getElementById('chatThinking').value;
+  const maxTokens = parseInt(document.getElementById('chatMaxTokens').value) || 65536;
+  const assistantDiv = addChatMessage('model', '');
+  assistantDiv.textContent = 'Gemini: ';
+  let accumulated = '';
+  try {
+    const result = await runWithFallback({
+      primaryModel: model, fallbackModel: fallback,
+      input: message, thinking, maxOutputTokens: maxTokens,
+      previousInteractionId: currentInteractionId,
+      stream: true, logId: 'chatLog',
+      onDelta: (t) => {
+        accumulated += t;
+        assistantDiv.textContent = 'Gemini: ' + accumulated;
+        document.getElementById('chatBox').scrollTop = document.getElementById('chatBox').scrollHeight;
+      },
+      onThought: () => {}
+    });
+    if (result.finalInteraction?.id) currentInteractionId = result.finalInteraction.id;
+    recordSpeed(result.modelUsed, result.ttftMs, result.totalMs);
+    log('chatLog', `✅ ${result.modelUsed} TTFT=${Math.round(result.ttftMs)}ms`, 'log-ok');
+    if (!accumulated && result.finalInteraction){
+      const ext = extractFromInteraction(result.finalInteraction);
+      assistantDiv.textContent = 'Gemini: ' + ext.text;
+    }
+  } catch (err){
+    assistantDiv.textContent = '⚠️ ' + err.message;
+    log('chatLog', '[FAIL] ' + err.message, 'log-err');
+  } finally { btn.disabled = false; }
+});
+document.getElementById('chatInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){
+    e.preventDefault();
+    document.getElementById('btnSendChat').click();
+  }
+});
+
+// ==================== Templates ====================
+const FIQH_TEMPLATES = [
+  {title:'نكاح من يخشى الزنا', prompt:'ما حكم نكاح من يخشى الزنا؟'},
+  {title:'شروط نكاح البكر', prompt:'ما شروط نكاح البكر؟'},
+  {title:'نكاح المحرمات', prompt:'ما المحرمات من النساء بسبب النسب؟'},
+  {title:'الطلاق الثلاث', prompt:'ما حكم الطلاق الثلاث بلفظ واحد؟'},
+  {title:'البيع بالتقسيط', prompt:'ما حكم البيع بالتقسيط؟'},
+  {title:'زكاة الدين', prompt:'ما حكم زكاة الدين المؤجل؟'},
+  {title:'الإجارة على منفعة', prompt:'ما شروط صحة الإجارة على منفعة؟'},
+  {title:'الوصية لوارث', prompt:'ما حكم الوصية لوارث؟'},
+];
+const GENERAL_TEMPLATES = [
+  {title:'شرح TCP', prompt:'Explain how TCP congestion control works in two sentences.'},
+  {title:'دالة Python', prompt:'Write a Python function that retries an HTTP call with exponential backoff.'},
+  {title:'مقارنة نماذج', prompt:'Compare Gemini 4 Hydrogen with Gemini 2.5 Flash Lite in a table.'},
+  {title:'تدقيق كود', prompt:'Audit this Python code for race conditions:\n\nimport threading\ncounter = 0\ndef increment():\n    global counter\n    for _ in range(100000):\n        counter += 1\n\nts = [threading.Thread(target=increment) for _ in range(10)]\n[t.start() for t in ts]\n[t.join() for t in ts]\nprint(counter)'},
+  {title:'ترجمة قانونية', prompt:'Translate to English: "يلتزم الطرف الثاني بتسليم الأعمال في الموعد المحدد."'},
+];
+function renderTemplates(){
+  const fg = document.getElementById('fiqhTemplates');
+  fg.innerHTML = FIQH_TEMPLATES.map(t => `
+    <button class="template-btn" data-tpl-fiqh="${escapeHtml(t.prompt)}">
+      <span class="cat">⚖️ فقه مالكي</span>
+      ${t.title}
+      <small>${escapeHtml(t.prompt.slice(0, 50))}...</small>
+    </button>
+  `).join('');
+  const gg = document.getElementById('generalTemplates');
+  gg.innerHTML = GENERAL_TEMPLATES.map(t => `
+    <button class="template-btn" data-tpl-general="${escapeHtml(t.prompt)}">
+      <span class="cat">🌐 عام</span>
+      ${t.title}
+      <small>${escapeHtml(t.prompt.slice(0, 50))}...</small>
+    </button>
+  `).join('');
+  fg.querySelectorAll('button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelector('.tab[data-tab="fiqh"]').click();
+      document.getElementById('fiqhQuestion').value = b.dataset.tplFiqh;
+      toast('تم ملء السؤال');
+    });
+  });
+  gg.querySelectorAll('button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelector('.tab[data-tab="api"]').click();
+      document.getElementById('apiInput').value = b.dataset.tplGeneral;
+      toast('تم ملء الإدخال');
+    });
+  });
+}
+renderTemplates();
+
+// ==================== Python generator ====================
+function generatePython(){
+  let cfg;
+  if (lastFixtureRequest && lastFixtureRequest.kind === 'fiqh'){
+    cfg = lastFixtureRequest;
+  } else {
+    try {
+      const r = buildFiqhRequestBody();
+      cfg = {
+        kind:'fiqh', model: r.model,
+        fallback: document.getElementById('fiqhFallback').value,
+        thinking: document.getElementById('fiqhThinking').value,
+        maxTokens: parseInt(document.getElementById('fiqhMaxTokens').value) || 65536,
+        prompt: r.body.input, selected: r.selected, question: r.question,
+        sourceText: sourceText ? sourceText.slice(0, 3000) : ''
+      };
+    } catch {
+      cfg = { kind:'fiqh', model:'gemini-2.5-flash-lite', fallback:'gemini-helium',
+        thinking:'high', maxTokens:65536,
+        prompt:'ما حكم نكاح من يخشى الزنا؟', selected:[1,2,3,4,5,6,7,8,9,10],
+        question:'ما حكم نكاح من يخشى الزنا؟', sourceText:'' };
+    }
+  }
+  const key = getKey() || 'YOUR_GEMINI_API_KEY';
+  const promptEscaped = JSON.stringify(cfg.prompt);
+  const fallbackEscaped = JSON.stringify(cfg.fallback || '');
+
+  return `#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Gemini Interactions API — Streaming + 503 Fallback (fiqh 10-step)"""
+import json, sys, time, requests
+
+API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+API_KEY = "${key}"
+PRIMARY_MODEL = "${cfg.model}"
+FALLBACK_MODEL = ${fallbackEscaped}
+THINKING_LEVEL = "${cfg.thinking}"
+MAX_OUTPUT_TOKENS = ${cfg.maxTokens}
+PROMPT = ${promptEscaped}
+SOURCE_TEXT = ${JSON.stringify(cfg.sourceText || '')}
+
+
+def stream_once(model, prompt, api_key, thinking="high", max_tokens=65536):
+    body = {
+        "model": model, "input": prompt, "stream": True,
+        "generation_config": {"thinking_level": thinking,
+                              "max_output_tokens": max_tokens},
+    }
+    headers = {"Content-Type": "application/json",
+               "x-goog-api-key": api_key, "Accept": "text/event-stream"}
+    started = time.time()
+    first_token_at = None
+    full_text = ""
+    with requests.post(API_BASE + "/interactions", headers=headers,
+                       json=body, stream=True, timeout=300) as r:
+        if r.status_code >= 400:
+            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:500]}")
+        for raw in r.iter_lines(decode_unicode=True):
+            if not raw: continue
+            line = raw.strip()
+            if not line.startswith("data:"): continue
+            payload = line[5:].strip()
+            if not payload or payload == "[DONE]": continue
+            try: data = json.loads(payload)
+            except: continue
+            delta = data.get("delta") or {}
+            text = delta.get("text") if isinstance(delta.get("text"), str) else None
+            if not text:
+                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                for p in parts:
+                    if isinstance(p.get("text"), str):
+                        text = p["text"]; break
+            if text:
+                if first_token_at is None: first_token_at = time.time()
+                full_text += text
+                print(text, end="", flush=True)
+    total = time.time() - started
+    ttft = (first_token_at - started) if first_token_at else total
+    print()
+    return full_text, ttft, total
+
+
+def run_with_fallback(prompt, api_key):
+    models = [PRIMARY_MODEL]
+    if FALLBACK_MODEL and FALLBACK_MODEL != PRIMARY_MODEL:
+        models.append(FALLBACK_MODEL)
+    last_err = None
+    for i, model in enumerate(models):
+        if i > 0:
+            print(f"\\n⚠️  النموذج البديل: {model}", file=sys.stderr)
+        for attempt in range(3):
+            if attempt > 0:
+                time.sleep(2 ** (attempt - 1))
+            try:
+                print(f"→ POST /interactions [model={model}, attempt={attempt+1}]",
+                      file=sys.stderr)
+                text, ttft, total = stream_once(model, prompt, api_key,
+                    THINKING_LEVEL, MAX_OUTPUT_TOKENS)
+                print(f"\\n✅ {model} TTFT={ttft*1000:.0f}ms Total={total*1000:.0f}ms",
+                      file=sys.stderr)
+                return text, model, ttft, total
+            except Exception as e:
+                last_err = e
+                if any(x in str(e) for x in ["503","429","500","502","504"]) and attempt < 2:
+                    continue
+                if i < len(models) - 1: break
+                raise
+    raise last_err or RuntimeError("فشل")
+
+
+if __name__ == "__main__":
+    prompt = PROMPT
+    if SOURCE_TEXT:
+        prompt = f"المصدر:\\n{SOURCE_TEXT}\\n\\n{prompt}"
+    try:
+        text, model, ttft, total = run_with_fallback(prompt, API_KEY)
+        with open("result.txt", "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"\\n💾 result.txt ({len(text)} حرف)", file=sys.stderr)
+    except Exception as e:
+        print(f"❌ {e}", file=sys.stderr); sys.exit(1)
+`;
+}
+function renderPythonCode(){
+  document.getElementById('pythonCode').textContent = generatePython();
+}
+document.getElementById('btnRegenPython').addEventListener('click', () => {
+  renderPythonCode(); toast('تم توليد الكود');
+});
+document.getElementById('btnCopyPython').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById('pythonCode').textContent);
+    toast('تم نسخ كود Python');
+  } catch { toast('فشل النسخ'); }
+});
+document.getElementById('btnGeneratePython').addEventListener('click', () => {
+  try {
+    const r = buildFiqhRequestBody();
+    lastFixtureRequest = {
+      kind:'fiqh', model: r.model,
+      fallback: document.getElementById('fiqhFallback').value,
+      thinking: document.getElementById('fiqhThinking').value,
+      maxTokens: parseInt(document.getElementById('fiqhMaxTokens').value) || 65536,
+      prompt: r.body.input, selected: r.selected, question: r.question,
+      sourceText: sourceText ? sourceText.slice(0, 3000) : ''
+    };
+  } catch (e){}
+  document.querySelector('.tab[data-tab="python"]').click();
+  renderPythonCode();
+});
+
+// ==================== Init ====================
+renderSpeedLeaderboard();
+log('apiLog', 'جاهز. اختر نوع النقطة والنموذج، ثم اضغط "تشغيل".', 'log-info');
+</script>
+</body>
+</html>
