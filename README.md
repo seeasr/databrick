@@ -14,3 +14,13 @@ python -m http.server 8000
 
 # 3) فتح المتصفح
 open http://localhost:8000/
+
+https://seeasr.github.io/databrick/
+
+https://seeasr.github.io/databrick/be
+
+https://seeasr.github.io/databrick/vs
+
+https://seeasr.github.io/databrick/gebook
+
+https://seeasr.github.io/databrick/geapi
