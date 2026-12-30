@@ -30,3 +30,5 @@ https://seeasr.github.io/databrick/geapi/low
 https://seeasr.github.io/databrick/geapi/law
 
 https://seeasr.github.io/databrick/geapi/law/be
+
+https://seeasr.github.io/databrick/geapi/law/full 
