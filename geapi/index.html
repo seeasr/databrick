@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemini 4 Hydrogen — مختبر API ومحادثة</title>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#161b22; --panel2:#1c2430; --border:#2d3748;
+    --text:#e6edf3; --muted:#8b949e; --accent:#4c9aff; --accent2:#7fb069;
+    --gold:#d4a574; --danger:#e06c75; --code-bg:#0d1117;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:'Segoe UI',Tahoma,'Noto Naskh Arabic',sans-serif;
+    background:var(--bg); color:var(--text); line-height:1.7;
+  }
+  header{
+    position:sticky; top:0; z-index:100; background:var(--panel);
+    border-bottom:1px solid var(--border); padding:12px 20px;
+    display:flex; gap:14px; align-items:center; flex-wrap:wrap;
+  }
+  .brand{font-weight:700; color:var(--accent); font-size:1.05em; white-space:nowrap}
+  .brand span{color:var(--gold); font-size:.85em; font-weight:400}
+
+  #apiKeyInput{
+    flex:1; min-width:220px; padding:8px 12px;
+    border:1px solid var(--border); border-radius:6px;
+    background:var(--code-bg); color:var(--text); font-size:.9em;
+    direction:ltr; text-align:left; font-family:'Consolas',monospace;
+  }
+  #apiKeyInput:focus{outline:none; border-color:var(--gold)}
+
+  .btn{
+    padding:7px 14px; border:1px solid var(--border); border-radius:6px;
+    background:var(--panel2); color:var(--text); cursor:pointer;
+    font-size:.85em; transition:.15s;
+  }
+  .btn:hover{border-color:var(--accent); color:var(--accent)}
+  .btn.primary{background:var(--accent); color:#111; border-color:var(--accent); font-weight:600}
+  .btn.gold{background:var(--gold); color:#111; border-color:var(--gold); font-weight:600}
+  .btn:disabled{opacity:.55; cursor:wait}
+  .btn.sm{padding:4px 10px; font-size:.8em}
+
+  .tabs{
+    display:flex; gap:4px; padding:10px 20px;
+    background:var(--panel); border-bottom:1px solid var(--border);
+    flex-wrap:wrap;
+  }
+  .tab{
+    padding:8px 18px; border:1px solid transparent; border-radius:6px 6px 0 0;
+    background:transparent; color:var(--muted); cursor:pointer;
+    font-size:.9em; transition:.15s;
+  }
+  .tab:hover{color:var(--text); background:var(--panel2)}
+  .tab.active{color:var(--gold); background:var(--panel2); border-color:var(--border); border-bottom-color:var(--panel2)}
+
+  main{padding:24px 32px; max-width:1000px; margin:0 auto}
+  @media(max-width:700px){main{padding:16px}}
+
+  .panel{
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    padding:20px 24px; margin-bottom:20px;
+    box-shadow:0 2px 12px rgba(0,0,0,.35);
+  }
+  .panel.hidden{display:none}
+  .panel h2{margin:0 0 6px; color:var(--accent); font-size:1.2em}
+  .panel h3{margin:18px 0 6px; color:var(--gold); font-size:1em}
+  .sub{color:var(--muted); font-size:.9em; margin:0 0 14px}
+
+  pre{
+    background:var(--code-bg); padding:14px; border-radius:8px;
+    overflow-x:auto; font-size:.85em; direction:ltr; text-align:left;
+    border:1px solid var(--border); font-family:'Consolas','Monaco',monospace;
+    white-space:pre-wrap; word-break:break-word;
+  }
+  code{
+    background:var(--code-bg); padding:2px 6px; border-radius:4px;
+    font-family:'Consolas','Monaco',monospace; font-size:.88em;
+  }
+
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin:10px 0}
+  .row label{display:flex; flex-direction:column; gap:4px; font-size:.82em; color:var(--muted); flex:1; min-width:140px}
+  .row input,.row select,.row textarea{
+    padding:8px 10px; border:1px solid var(--border); border-radius:6px;
+    background:var(--code-bg); color:var(--text); font-size:.92em;
+    font-family:inherit; direction:ltr; text-align:left;
+  }
+  .row textarea{min-height:80px; resize:vertical; direction:rtl; text-align:right}
+  .row input:focus,.row select:focus,.row textarea:focus{outline:none; border-color:var(--gold)}
+
+  .log{
+    background:var(--code-bg); border:1px solid var(--border); border-radius:8px;
+    padding:12px 14px; font-size:.85em; max-height:360px; overflow-y:auto;
+    white-space:pre-wrap; font-family:'Consolas',monospace;
+    margin-top:12px;
+  }
+  .log-line{padding:2px 0; border-bottom:1px dashed rgba(255,255,255,.05)}
+  .log-ok{color:var(--accent2)}
+  .log-err{color:var(--danger)}
+  .log-info{color:var(--accent)}
+  .log-gold{color:var(--gold)}
+
+  .chat-box{
+    background:var(--panel2); border:1px solid var(--border); border-radius:8px;
+    padding:14px 16px; min-height:160px; max-height:420px; overflow-y:auto;
+    margin:12px 0; display:flex; flex-direction:column; gap:10px;
+  }
+  .msg{padding:8px 12px; border-radius:8px; font-size:.9em; max-width:90%}
+  .msg.user{align-self:flex-start; background:rgba(76,154,255,.15); border:1px solid rgba(76,154,255,.35)}
+  .msg.model{align-self:flex-end; background:rgba(127,176,105,.12); border:1px solid rgba(127,176,105,.3)}
+  .msg.thought{align-self:flex-end; background:rgba(212,165,116,.1); border:1px dashed rgba(212,165,116,.35); font-size:.82em; color:var(--gold)}
+  .msg .who{font-size:.75em; color:var(--muted); margin-bottom:3px}
+  .msg .body{white-space:pre-wrap; word-break:break-word}
+
+  .template-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px; margin:10px 0}
+  .template-btn{
+    text-align:right; padding:10px 14px; border:1px solid var(--border);
+    border-radius:8px; background:var(--panel2); color:var(--text);
+    cursor:pointer; font-size:.85em; transition:.15s; font-family:inherit;
+    line-height:1.5;
+  }
+  .template-btn:hover{border-color:var(--gold); color:var(--gold)}
+  .template-btn small{display:block; color:var(--muted); font-size:.78em; margin-top:3px}
+
+  .about-content{font-size:.92em}
+  .about-content h3{color:var(--gold)}
+  .about-content ul{padding-right:22px}
+  .about-content li{margin:6px 0}
+  .badge{
+    display:inline-block; font-size:.72em; padding:3px 10px; border-radius:20px;
+    background:rgba(212,165,116,.15); color:var(--gold);
+    border:1px solid rgba(212,165,116,.35); margin-right:6px;
+  }
+  .toast{
+    position:fixed; bottom:24px; left:24px; z-index:9999;
+    background:var(--panel); color:var(--text); padding:10px 18px;
+    border-radius:8px; border:1px solid var(--gold);
+    box-shadow:0 4px 16px rgba(0,0,0,.4); font-size:.9em;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">⚡ Gemini 4 Hydrogen <span>مختبر API</span></div>
+  <input type="password" id="apiKeyInput" placeholder="أدخل مفتاح Gemini API (AIza...)">
+  <button class="btn gold" id="btnSaveKey">💾 حفظ</button>
+  <button class="btn" id="btnClearKey">🗑 مسح</button>
+</header>
+
+<div class="tabs" id="tabs">
+  <button class="tab active" data-tab="curl">🧪 اختبار Curl</button>
+  <button class="tab" data-tab="chat">💬 المحادثة</button>
+  <button class="tab" data-tab="templates">📋 قوالب جاهزة</button>
+  <button class="tab" data-tab="about">🪪 من ابتكرك</button>
+</div>
+
+<main>
+
+  <!-- ================= CURL ================= -->
+  <section class="panel" id="panel-curl">
+    <h2>🧪 اختبار أمر curl الرسمي</h2>
+    <p class="sub">
+      هذا هو الأمر الذي أدخلته، مع زر لتنفيذه مباشرة من المتصفح واستعراض الرد الخام.
+      النقطة: <code>POST /v1beta/interactions</code> — النموذج: <code>gemini-4-hydrogen</code>.
+    </p>
+
+    <h3>الأمر الأصلي</h3>
+    <pre>curl -X POST "https://generativelanguage.googleapis.com/v1beta/interactions" \
+  -H "x-goog-api-key: $GEMINI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemini-4-hydrogen",
+    "input": "Explain how TCP congestion control works in two sentences."
+  }'</pre>
+
+    <h3>تنفيذ مباشر</h3>
+    <div class="row">
+      <label>النص المُدخل (input)
+        <input type="text" id="curlInput" value="Explain how TCP congestion control works in two sentences.">
+      </label>
+      <label>مستوى التفكير (thinking_level)
+        <select id="curlThinking">
+          <option value="">افتراضي (high)</option>
+          <option value="low">low — أسرع</option>
+          <option value="medium">medium — متوازن</option>
+          <option value="high">high — افتراضي</option>
+          <option value="xhigh">xhigh — أعمق</option>
+        </select>
+      </label>
+      <button class="btn primary" id="btnRunCurl">▶ تشغيل الأمر</button>
+    </div>
+
+    <div id="curlLog" class="log" dir="ltr"></div>
+  </section>
+
+  <!-- ================= CHAT ================= -->
+  <section class="panel hidden" id="panel-chat">
+    <h2>💬 المحادثة مع Gemini</h2>
+    <p class="sub">
+      محادثة متعددة الأدوار عبر <code>previous_interaction_id</code> — النموذج يُدير السياق تلقائياً.
+    </p>
+
+    <div class="row">
+      <label>النموذج
+        <select id="chatModel">
+          <option value="gemini-4-hydrogen">gemini-4-hydrogen (الأحدث)</option>
+          <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+          <option value="gemini-3.5-pro">gemini-3.5-pro</option>
+        </select>
+      </label>
+      <label>مستوى التفكير
+        <select id="chatThinking">
+          <option value="high">high (افتراضي)</option>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="xhigh">xhigh</option>
+        </select>
+      </label>
+      <label>حد التوكنات (max_output_tokens)
+        <input type="number" id="chatMaxTokens" value="65536" min="1024" max="1048576">
+      </label>
+    </div>
+
+    <div class="chat-box" id="chatBox"></div>
+
+    <div class="row">
+      <label style="flex:3">رسالتك
+        <textarea id="chatInput" placeholder="اكتب سؤالك هنا..."></textarea>
+      </label>
+      <button class="btn primary" id="btnSendChat" style="align-self:flex-end">📨 إرسال</button>
+      <button class="btn" id="btnNewChat" style="align-self:flex-end">🔄 محادثة جديدة</button>
+    </div>
+
+    <div id="chatLog" class="log" dir="ltr" style="max-height:180px"></div>
+  </section>
+
+  <!-- ================= TEMPLATES ================= -->
+  <section class="panel hidden" id="panel-templates">
+    <h2>📋 قوالب جاهزة</h2>
+    <p class="sub">اضغط على أي قالب ليُملأ في حقل المحادثة (أو يُنفَّذ مباشرة في اختبار Curl).</p>
+    <div class="template-grid" id="templateGrid"></div>
+  </section>
+
+  <!-- ================= ABOUT ================= -->
+  <section class="panel hidden" id="panel-about">
+    <h2>🪪 من ابتكرك؟</h2>
+    <div class="about-content">
+      <p>
+        <strong>Gemini</strong> من تطوير <strong>Google DeepMind</strong> (الذراع البحثية للذكاء الاصطناعي
+        في Google). النموذج <code>gemini-4-hydrogen</code> هو أحدث نموذج في عائلة Gemini 4،
+        أُطلق في <strong>12 نوفمبر 2026</strong>، ويأتي بجانب Carbon و Argon.
+      </p>
+
+      <h3>ما معنى "Hydrogen"؟</h3>
+      <p>
+        Google تسمّي نماذج Gemini 4 بأسماء عناصر كيميائية (Carbon، Hydrogen، Argon).
+        Hydrogen (الهيدروجين) هو النموذج الأسرع والأخف في العائلة، موجّه للاستخدام اليومي
+        والبرمجة والوكلاء (agents)، بينما Carbon و Argon نماذج أثقل للأعمال المعقدة.
+      </p>
+
+      <h3>خصائص النموذج (من وثائق Google)</h3>
+      <ul>
+        <li><span class="badge">المعرّف</span> <code>gemini-4-hydrogen</code></li>
+        <li><span class="badge">النقطة</span> <code>POST /v1beta/interactions</code></li>
+        <li><span class="badge">المصادقة</span> <code>x-goog-api-key: $GEMINI_API_KEY</code></li>
+        <li><span class="badge">السياق</span> 1,048,576 توكن (مدخل + تفكير + مخرج)</li>
+        <li><span class="badge">المخرج لكل خطوة</span> 65,536 توكن</li>
+        <li><span class="badge">مستويات التفكير</span> low · medium · high (افتراضي) · xhigh</li>
+        <li><span class="badge">الطبقة المجانية</span> متاحة (مع حدود معدل)</li>
+        <li><span class="badge">السعر المدفوع</span> $1.50/1M مدخل · $7.50/1M مخرج (شامل التفكير)</li>
+      </ul>
+
+      <h3>ملاحظات مهمة</h3>
+      <ul>
+        <li>Google تُسمّي <code>generateContent</code> "legacy" وتوصي باستخدام <strong>Interactions API</strong>.</li>
+        <li>النموذج يتجاهل <code>temperature</code> و <code>top_p</code> و <code>top_k</code> — لا ترسلها.</li>
+        <li><code>max_output_tokens</code> يحدّ التفكير والمخرج معاً؛ Google توصي برفعه إلى 65,536 وتخفيض مستوى التفكير بدلاً منه.</li>
+        <li>للمحادثات متعددة الأدوار: استخدم <code>previous_interaction_id</code> — النموذج يحفظ الحالة.</li>
+        <li>للبث المباشر (SSE): أضف <code>"stream": true</code> إلى الطلب.</li>
+      </ul>
+
+      <p style="color:var(--muted); font-size:.85em; margin-top:16px">
+        المصادر: Google AI for Developers (ai.google.dev) · Google AI Studio · Apidog Blog (شرح Gemini 4 Hydrogen API).
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<script>
+// ===== State =====
+const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+let currentInteractionId = null; // for multi-turn chat
+const STORAGE_KEY = 'gemini_api_key_hydrogen';
+
+const apiKeyInput = document.getElementById('apiKeyInput');
+apiKeyInput.value = localStorage.getItem(STORAGE_KEY) || '';
+
+function getKey(){ return apiKeyInput.value.trim(); }
+
+function toast(msg){
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2200);
+}
+
+// ===== Tabs =====
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    document.querySelectorAll('.panel').forEach(p => p.classList.add('hidden'));
+    document.getElementById('panel-' + tab.dataset.tab).classList.remove('hidden');
+  });
+});
+
+// ===== Save key =====
+document.getElementById('btnSaveKey').addEventListener('click', () => {
+  localStorage.setItem(STORAGE_KEY, getKey());
+  toast('تم حفظ المفتاح');
+});
+document.getElementById('btnClearKey').addEventListener('click', () => {
+  localStorage.removeItem(STORAGE_KEY);
+  apiKeyInput.value = '';
+  toast('تم مسح المفتاح');
+});
+
+// ===== Logging helper =====
+function log(containerId, msg, cls=''){
+  const el = document.getElementById(containerId);
+  const div = document.createElement('div');
+  div.className = 'log-line ' + cls;
+  div.textContent = msg;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ===== CURL test =====
+document.getElementById('btnRunCurl').addEventListener('click', async () => {
+  const btn = document.getElementById('btnRunCurl');
+  const logEl = document.getElementById('curlLog');
+  const key = getKey();
+
+  if (!key) { log('curlLog', '[FAIL] أدخل مفتاح API أولاً.', 'log-err'); return; }
+
+  logEl.innerHTML = '';
+  btn.disabled = true;
+
+  const input = document.getElementById('curlInput').value.trim();
+  const thinking = document.getElementById('curlThinking').value;
+
+  const body = {
+    model: 'gemini-4-hydrogen',
+    input: input || 'Explain how TCP congestion control works in two sentences.'
+  };
+  if (thinking) body.generation_config = { thinking_level: thinking };
+
+  log('curlLog', 'POST ' + API_BASE + '/interactions', 'log-info');
+  log('curlLog', 'Body: ' + JSON.stringify(body, null, 2), 'log-info');
+
+  try {
+    const res = await fetch(API_BASE + '/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': key
+      },
+      body: JSON.stringify(body)
+    });
+
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = null; }
+
+    if (!res.ok) {
+      log('curlLog', `[HTTP ${res.status}]`, 'log-err');
+      log('curlLog', text, 'log-err');
+      return;
+    }
+
+    log('curlLog', `[HTTP ${res.status}] ✅`, 'log-ok');
+
+    // Extract text from steps
+    const steps = data.steps || [];
+    const outputs = steps.filter(s => s.type === 'model_output');
+    if (outputs.length) {
+      outputs.forEach((s, i) => {
+        const content = (s.content || []).map(c => c.text || '').join('');
+        log('curlLog', `--- model_output[${i}] ---`, 'log-gold');
+        log('curlLog', content, 'log-ok');
+      });
+    } else if (data.output_text) {
+      log('curlLog', data.output_text, 'log-ok');
+    } else {
+      log('curlLog', 'RAW RESPONSE:', 'log-gold');
+      log('curlLog', JSON.stringify(data, null, 2));
+    }
+
+    if (data.usage) {
+      log('curlLog', 'Usage: ' + JSON.stringify(data.usage), 'log-info');
+    }
+
+  } catch (err) {
+    log('curlLog', '[NETWORK ERROR] ' + err.message, 'log-err');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ===== Chat =====
+function addMessage(role, text, extraClass=''){
+  const box = document.getElementById('chatBox');
+  const div = document.createElement('div');
+  div.className = 'msg ' + role + (extraClass ? ' ' + extraClass : '');
+  const who = role === 'user' ? 'أنت' : (extraClass === 'thought' ? 'تفكير' : 'Gemini');
+  div.innerHTML = `<div class="who">${who}</div><div class="body">${escapeHtml(text)}</div>`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function escapeHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function clearChat(){
+  document.getElementById('chatBox').innerHTML = '';
+  document.getElementById('chatLog').innerHTML = '';
+  currentInteractionId = null;
+}
+
+document.getElementById('btnNewChat').addEventListener('click', () => {
+  clearChat();
+  toast('محادثة جديدة');
+});
+
+document.getElementById('btnSendChat').addEventListener('click', async () => {
+  const btn = document.getElementById('btnSendChat');
+  const input = document.getElementById('chatInput');
+  const message = input.value.trim();
+  const key = getKey();
+
+  if (!message) return;
+  if (!key) { toast('أدخل مفتاح API أولاً'); return; }
+
+  addMessage('user', message);
+  input.value = '';
+  btn.disabled = true;
+
+  const model = document.getElementById('chatModel').value;
+  const thinking = document.getElementById('chatThinking').value;
+  const maxTokens = parseInt(document.getElementById('chatMaxTokens').value) || 65536;
+
+  const body = {
+    model: model,
+    input: message,
+    generation_config: {
+      thinking_level: thinking,
+      max_output_tokens: maxTokens
+    }
+  };
+
+  if (currentInteractionId) {
+    body.previous_interaction_id = currentInteractionId;
+  }
+
+  log('chatLog', 'POST ' + API_BASE + '/interactions', 'log-info');
+  log('chatLog', JSON.stringify(body, null, 2), 'log-info');
+
+  try {
+    const res = await fetch(API_BASE + '/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': key
+      },
+      body: JSON.stringify(body)
+    });
+
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = null; }
+
+    if (!res.ok) {
+      log('chatLog', `[HTTP ${res.status}]`, 'log-err');
+      log('chatLog', text, 'log-err');
+      addMessage('model', '⚠️ خطأ: ' + (data?.error?.message || text));
+      return;
+    }
+
+    // Store interaction id for multi-turn
+    if (data.id) {
+      currentInteractionId = data.id;
+      log('chatLog', 'interaction_id: ' + data.id, 'log-gold');
+    }
+
+    // Extract steps
+    const steps = data.steps || [];
+    const thoughts = steps.filter(s => s.type === 'thought');
+    const outputs = steps.filter(s => s.type === 'model_output');
+
+    thoughts.forEach(t => {
+      const summary = (t.summary || []).map(x => x.text || '').join('');
+      if (summary) addMessage('model', summary, 'thought');
+    });
+
+    outputs.forEach(o => {
+      const content = (o.content || []).map(c => c.text || '').join('');
+      if (content) addMessage('model', content);
+    });
+
+    if (!outputs.length && data.output_text) {
+      addMessage('model', data.output_text);
+    }
+
+    if (data.usage) {
+      log('chatLog', 'Usage: ' + JSON.stringify(data.usage), 'log-info');
+    }
+
+  } catch (err) {
+    log('chatLog', '[NETWORK ERROR] ' + err.message, 'log-err');
+    addMessage('model', '⚠️ خطأ في الشبكة: ' + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Enter to send (Ctrl+Enter)
+document.getElementById('chatInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    document.getElementById('btnSendChat').click();
+  }
+});
+
+// ===== Templates =====
+const TEMPLATES = [
+  { title: 'شرح TCP', prompt: 'Explain how TCP congestion control works in two sentences.' },
+  { title: 'دالة Python', prompt: 'Write a Python function that retries an HTTP call with exponential backoff.' },
+  { title: 'مقارنة نماذج', prompt: 'Compare Gemini 4 Hydrogen with Gemini 3.5 Flash in a table: speed, context window, thinking levels, pricing.' },
+  { title: 'تدقيق كود', prompt: 'Audit this Python code for race conditions:\n\nimport threading\ncounter = 0\ndef increment():\n    global counter\n    for _ in range(100000):\n        counter += 1\n\nthreads = [threading.Thread(target=increment) for _ in range(10)]\n[t.start() for t in threads]\n[t.join() for t in threads]\nprint(counter)' },
+  { title: 'تلخيص PDF', prompt: 'Extract the key points from the attached document as a bullet list.' },
+  { title: 'ترجمة قانونية', prompt: 'Translate the following legal clause from Arabic to English with formal tone: "يلتزم الطرف الثاني بتسليم الأعمال في الموعد المحدد."' },
+  { title: 'تحليل بيانات', prompt: 'Given this CSV sample, identify outliers and suggest a cleaning strategy:\n\nname,age,income\nAli,34,52000\nSara,29,61000\nOmar,150,48000\nLina,41,73000' },
+  { title: 'سؤال فلسفي', prompt: 'What is the difference between "knowing that" and "knowing how" in epistemology? Give one example of each.' },
+];
+
+const grid = document.getElementById('templateGrid');
+TEMPLATES.forEach(t => {
+  const btn = document.createElement('button');
+  btn.className = 'template-btn';
+  btn.innerHTML = `${t.title}<small>${t.prompt.slice(0, 60)}${t.prompt.length > 60 ? '…' : ''}</small>`;
+  btn.addEventListener('click', () => {
+    // Switch to chat tab and fill input
+    document.querySelector('.tab[data-tab="chat"]').click();
+    document.getElementById('chatInput').value = t.prompt;
+    document.getElementById('chatInput').focus();
+    toast('تم ملء القالب في المحادثة');
+  });
+  grid.appendChild(btn);
+});
+
+// ===== Init =====
+log('curlLog', 'جاهز. أدخل المفتاح واضغط "تشغيل الأمر".', 'log-info');
+</script>
+</body>
+</html>
