@@ -26,3 +26,7 @@ https://seeasr.github.io/databrick/gebook
 https://seeasr.github.io/databrick/geapi
 
 https://seeasr.github.io/databrick/geapi/low
+
+https://seeasr.github.io/databrick/geapi/law
+
+https://seeasr.github.io/databrick/geapi/law/be
