@@ -2022,8 +2022,8 @@ def extract_docx(data: bytes) -> str:
 def extract_html(data: bytes) -> str:
     """HTML: إزالة script/style ثم النص"""
     html = data.decode("utf-8", errors="ignore")
-    html = re.sub(r"<script[^>]*>.*?</script>", " ", html, flags=re.I | re.S)
-    html = re.sub(r"<style[^>]*>.*?</style>", " ", html, flags=re.I | re.S)
+    html = re.sub(r"<script[^></script[^>", " " , html, flags=re.I | re.S)
+    html = re.sub(r'<style[^>]*>.*?</style>', ' ', html, flags=re.I | re.S)
     text = re.sub(r"<[^>]+>", " ", html)
     return re.sub(r"\\s+", " ", text).strip()
 
