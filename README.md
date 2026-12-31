@@ -32,3 +32,5 @@ https://seeasr.github.io/databrick/geapi/law
 https://seeasr.github.io/databrick/geapi/law/be
 
 https://seeasr.github.io/databrick/geapi/law/full 
+
+https://seeasr.github.io/databrick/geapi/law/rag
