@@ -1,0 +1,1868 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemini Lab — RAG · Sources · Wait UI · SQLite/pgvector</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--bg:#0f1419;--panel:#161b22;--panel2:#1c2430;--border:#2d3748;--text:#e6edf3;--muted:#8b949e;--accent:#4c9aff;--accent2:#7fb069;--gold:#d4a574;--danger:#e06c75;--warn:#f0b400;--code-bg:#0d1117;--quoted:#7fb069;--analysis:#4c9aff;--inference:#d4a574;--tarjih:#e06c75}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Segoe UI',Tahoma,'Noto Naskh Arabic',sans-serif;background:var(--bg);color:var(--text);line-height:1.7}
+header{position:sticky;top:0;z-index:100;background:var(--panel);border-bottom:1px solid var(--border);padding:10px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.brand{font-weight:700;color:var(--accent);font-size:1em;white-space:nowrap}.brand span{color:var(--gold);font-size:.8em;font-weight:400}
+#apiKeyInput{flex:1;min-width:200px;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--code-bg);color:var(--text);font-size:.85em;direction:ltr;text-align:left;font-family:'Consolas',monospace}
+#apiKeyInput:focus{outline:none;border-color:var(--gold)}
+.btn{padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:var(--panel2);color:var(--text);cursor:pointer;font-size:.82em;transition:.15s;font-family:inherit}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
+.btn.gold{background:var(--gold);color:#111;border-color:var(--gold);font-weight:600}
+.btn.danger{background:var(--danger);color:#fff;border-color:var(--danger)}
+.btn:disabled{opacity:.55;cursor:wait}.btn.sm{padding:4px 9px;font-size:.76em}
+.tabs{display:flex;gap:3px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.tab{padding:7px 14px;border:1px solid transparent;border-radius:6px 6px 0 0;background:transparent;color:var(--muted);cursor:pointer;font-size:.85em;transition:.15s;font-family:inherit}
+.tab:hover{color:var(--text);background:var(--panel2)}
+.tab.active{color:var(--gold);background:var(--panel2);border-color:var(--border);border-bottom-color:var(--panel2)}
+main{padding:18px 24px;max-width:1050px;margin:0 auto}
+@media(max-width:700px){main{padding:12px}}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px 20px;margin-bottom:16px;box-shadow:0 2px 12px rgba(0,0,0,.35)}
+.panel.hidden{display:none}
+.panel h2{margin:0 0 6px;color:var(--accent);font-size:1.15em}
+.panel h3{margin:14px 0 6px;color:var(--gold);font-size:.95em}
+.sub{color:var(--muted);font-size:.85em;margin:0 0 12px}
+pre{background:var(--code-bg);padding:12px;border-radius:8px;overflow-x:auto;font-size:.82em;direction:ltr;text-align:left;border:1px solid var(--border);font-family:'Consolas','Monaco',monospace;white-space:pre-wrap;word-break:break-word}
+code{background:var(--code-bg);padding:2px 6px;border-radius:4px;font-family:'Consolas','Monaco',monospace;font-size:.86em}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:8px 0}
+.row label{display:flex;flex-direction:column;gap:4px;font-size:.78em;color:var(--muted);flex:1;min-width:130px}
+.row input,.row select,.row textarea{padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--code-bg);color:var(--text);font-size:.88em;font-family:inherit;direction:ltr;text-align:left}
+.row textarea{min-height:70px;resize:vertical;direction:rtl;text-align:right}
+.row input:focus,.row select:focus,.row textarea:focus{outline:none;border-color:var(--gold)}
+.log{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:.82em;max-height:300px;overflow-y:auto;white-space:pre-wrap;font-family:'Consolas',monospace;margin-top:10px}
+.log-line{padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.05)}
+.log-ok{color:var(--accent2)}.log-err{color:var(--danger)}.log-info{color:var(--accent)}.log-gold{color:var(--gold)}.log-warn{color:var(--warn)}
+.stream-out{background:var(--code-bg);border:1px solid var(--gold);border-radius:8px;padding:12px 14px;font-size:.88em;min-height:120px;max-height:420px;overflow-y:auto;white-space:pre-wrap;margin-top:10px;font-family:'Segoe UI',Tahoma,sans-serif;line-height:1.8}
+.stage-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;margin:10px 0}
+.stage-item{display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--panel2);border:1px solid var(--border);border-radius:6px;font-size:.82em;cursor:pointer;transition:.15s;user-select:none}
+.stage-item:hover{border-color:var(--gold)}
+.stage-item.checked{border-color:var(--accent2);background:rgba(127,176,105,.08)}
+.stage-item .tag{font-size:.7em;padding:1px 6px;border-radius:8px;margin-right:auto}
+.speed-table{width:100%;border-collapse:collapse;font-size:.85em;margin-top:10px}
+.speed-table th,.speed-table td{padding:7px 10px;border:1px solid var(--border);text-align:right}
+.speed-table th{background:var(--panel2);color:var(--accent)}
+.speed-table .fast{color:var(--accent2);font-weight:700}.speed-table .slow{color:var(--danger)}
+.template-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin:10px 0}
+.template-btn{text-align:right;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);color:var(--text);cursor:pointer;font-size:.82em;transition:.15s;font-family:inherit;line-height:1.5}
+.template-btn:hover{border-color:var(--gold);color:var(--gold)}
+.template-btn small{display:block;color:var(--muted);font-size:.76em;margin-top:3px}
+.template-btn .cat{font-size:.7em;color:var(--gold);margin-bottom:2px;display:block}
+.status-pill{display:inline-flex;align-items:center;gap:6px;font-size:.76em;padding:3px 10px;border-radius:20px;background:var(--panel2);border:1px solid var(--border);color:var(--muted)}
+.status-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.status-pill.ok .dot{background:var(--accent2)}
+.badge{display:inline-block;font-size:.72em;padding:3px 10px;border-radius:20px;background:rgba(212,165,116,.15);color:var(--gold);border:1px solid rgba(212,165,116,.35);margin-right:6px}
+.badge.ok{background:rgba(127,176,105,.15);color:var(--accent2);border-color:rgba(127,176,105,.35)}
+.badge.warn{background:rgba(240,180,0,.15);color:var(--warn);border-color:rgba(240,180,0,.35)}
+.about-content{font-size:.88em}.about-content h3{color:var(--gold)}.about-content ul{padding-right:20px}.about-content li{margin:5px 0}
+.toast{position:fixed;bottom:84px;left:20px;z-index:9999;background:var(--panel);color:var(--text);padding:9px 16px;border-radius:8px;border:1px solid var(--gold);box-shadow:0 4px 16px rgba(0,0,0,.4);font-size:.85em}
+.request-box{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:.82em;direction:ltr;text-align:left;font-family:'Consolas',monospace;white-space:pre-wrap;word-break:break-word;max-height:400px;overflow-y:auto;margin-top:8px}
+.speed-badge{display:inline-block;font-size:.75em;padding:3px 10px;border-radius:12px;background:rgba(127,176,105,.15);color:var(--accent2);border:1px solid rgba(127,176,105,.35);margin-right:8px}
+.speed-badge.fast{background:rgba(127,176,105,.25);font-weight:700}
+.speed-badge.slow{background:rgba(224,108,117,.15);color:var(--danger);border-color:rgba(224,108,117,.35)}
+
+/* sources */
+.sources-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.source-item{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.85em}
+.source-item.valid{border-color:var(--accent2);background:rgba(127,176,105,.05)}
+.source-item.invalid{border-color:var(--danger);background:rgba(224,108,117,.05)}
+.source-item.loading{border-color:var(--warn);background:rgba(240,180,0,.05)}
+.source-item.titleonly{border-color:var(--gold);background:rgba(212,165,116,.06)}
+.source-icon{font-size:1.5em;flex-shrink:0}
+.source-meta{flex:1;min-width:180px}
+.source-name{font-weight:600;word-break:break-all;font-size:.95em}
+.source-details{font-size:.78em;color:var(--muted);margin-top:2px}
+.source-type-badge{font-size:.7em;padding:2px 8px;border-radius:10px;background:var(--code-bg);color:var(--accent);border:1px solid var(--accent)}
+.source-type-badge.pdf{color:#e06c75;border-color:#e06c75}
+.source-type-badge.docx{color:#4c9aff;border-color:#4c9aff}
+.source-type-badge.txt{color:#7fb069;border-color:#7fb069}
+.source-type-badge.html{color:#d4a574;border-color:#d4a574}
+.source-type-badge.json{color:#c678dd;border-color:#c678dd}
+.source-type-badge.url{color:var(--gold);border-color:var(--gold)}
+.source-type-badge.title{color:var(--gold);border-color:var(--gold);background:rgba(212,165,116,.12)}
+.url-status{padding:8px 12px;border-radius:8px;font-size:.85em;margin-top:6px}
+.url-status.info{background:rgba(76,154,255,.1);border:1px solid var(--accent);color:var(--accent)}
+.url-status.ok{background:rgba(127,176,105,.1);border:1px solid var(--accent2);color:var(--accent2)}
+.url-status.err{background:rgba(224,108,117,.1);border:1px solid var(--danger);color:var(--danger)}
+.url-status.warn{background:rgba(240,180,0,.1);border:1px solid var(--warn);color:var(--warn)}
+
+/* RAG */
+.rag-box{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-top:10px}
+.rag-stats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:.82em}
+.chunk-card{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:6px 0;font-size:.82em}
+.chunk-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px;color:var(--muted)}
+.chunk-src{color:var(--accent);font-size:.9em}
+.chunk-body{white-space:pre-wrap;color:var(--text)}
+
+/* fiqh result */
+.fiqh-result{margin-top:16px}
+.fiqh-summary{display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:linear-gradient(135deg,#1a2330,#161b22);border:1px solid var(--border);border-radius:12px;padding:16px 20px;margin-bottom:14px;box-shadow:0 3px 16px rgba(0,0,0,.3)}
+.conf-box{display:flex;flex-direction:column;align-items:center;padding:10px 20px;border-radius:12px;border:2px solid;min-width:110px;background:var(--code-bg)}
+.conf-box.conf-high{border-color:var(--accent2);background:rgba(127,176,105,.12)}
+.conf-box.conf-medium{border-color:var(--gold);background:rgba(212,165,116,.12)}
+.conf-box.conf-low{border-color:var(--danger);background:rgba(224,108,117,.12)}
+.conf-box.conf-unknown{border-color:var(--border)}
+.conf-label{font-size:.7em;color:var(--muted);margin-bottom:2px}
+.conf-value{font-size:1.35em;font-weight:700;letter-spacing:.5px}
+.conf-box.conf-high .conf-value{color:var(--accent2)}
+.conf-box.conf-medium .conf-value{color:var(--gold)}
+.conf-box.conf-low .conf-value{color:var(--danger)}
+.conf-box.conf-unknown .conf-value{color:var(--muted)}
+.fiqh-stats{display:flex;gap:10px;flex-wrap:wrap;font-size:.85em;color:var(--muted)}
+.fiqh-stats span{padding:5px 12px;background:var(--code-bg);border:1px solid var(--border);border-radius:8px;display:inline-flex;align-items:center;gap:5px}
+.fiqh-toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:14px;padding:10px 14px;background:var(--panel2);border:1px solid var(--border);border-radius:10px}
+.fiqh-toolbar input[type="search"]{flex:1;min-width:200px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--code-bg);color:var(--text);font-size:.88em;font-family:inherit}
+.fiqh-toolbar input[type="search"]:focus{outline:none;border-color:var(--gold)}
+.steps-container{display:flex;flex-direction:column;gap:10px}
+.step-card-enhanced{background:var(--panel2);border:1px solid var(--border);border-right:4px solid var(--accent);border-radius:10px;overflow:hidden;transition:.15s}
+.step-card-enhanced.type-quoted{border-right-color:var(--quoted)}
+.step-card-enhanced.type-analysis{border-right-color:var(--analysis)}
+.step-card-enhanced.type-inference{border-right-color:var(--inference)}
+.step-card-enhanced.type-tarjih{border-right-color:var(--tarjih)}
+.step-card-enhanced[open]{box-shadow:0 4px 16px rgba(0,0,0,.35)}
+.step-header{display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer;list-style:none;user-select:none;flex-wrap:wrap}
+.step-header::-webkit-details-marker{display:none}
+.step-header:hover{background:rgba(255,255,255,.03)}
+.step-header::before{content:"▸";color:var(--accent);font-size:.9em;transition:transform .2s;display:inline-block}
+.step-card-enhanced[open] .step-header::before{transform:rotate(90deg)}
+.step-num{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--code-bg);border:2px solid var(--accent);font-weight:700;font-size:.85em;color:var(--accent);flex-shrink:0}
+.step-card-enhanced.type-quoted .step-num{border-color:var(--quoted);color:var(--quoted)}
+.step-card-enhanced.type-analysis .step-num{border-color:var(--analysis);color:var(--analysis)}
+.step-card-enhanced.type-inference .step-num{border-color:var(--inference);color:var(--inference)}
+.step-card-enhanced.type-tarjih .step-num{border-color:var(--tarjih);color:var(--tarjih)}
+.step-name{font-weight:600;font-size:.95em;flex:1;min-width:120px}
+.step-type-tag{font-size:.72em;padding:3px 10px;border-radius:12px;font-weight:600;white-space:nowrap}
+.tag-quoted{background:rgba(127,176,105,.2);color:var(--quoted);border:1px solid var(--quoted)}
+.tag-analysis{background:rgba(76,154,255,.2);color:var(--analysis);border:1px solid var(--analysis)}
+.tag-inference{background:rgba(212,165,116,.2);color:var(--inference);border:1px solid var(--inference)}
+.tag-tarjih{background:rgba(224,108,117,.2);color:var(--tarjih);border:1px solid var(--tarjih)}
+.step-auth{display:flex;gap:4px;flex-wrap:wrap}
+.auth-ref{font-size:.7em;padding:2px 8px;border-radius:10px;background:rgba(212,165,116,.15);color:var(--gold);border:1px solid rgba(212,165,116,.35)}
+.step-body{padding:6px 20px 18px 20px;font-size:.93em;line-height:1.9;color:var(--text);border-top:1px dashed var(--border);margin-top:2px}
+.step-body p{margin:8px 0}.step-body strong{color:var(--gold)}
+.src-ref{display:inline-block;background:rgba(76,154,255,.22);color:var(--accent);padding:0 7px;border-radius:8px;font-size:.85em;font-weight:700;direction:ltr;margin:0 2px;cursor:help}
+.step-sources{margin-top:12px;padding-top:10px;border-top:1px dashed var(--border);font-size:.82em;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.raw-json-details{margin-top:16px;background:var(--panel2);border:1px solid var(--border);border-radius:8px}
+.raw-json-details summary{padding:10px 14px;cursor:pointer;font-size:.88em;color:var(--gold);list-style:none;user-select:none}
+.raw-json-details summary::-webkit-details-marker{display:none}
+.raw-json-details pre{margin:0;padding:12px 14px;border:none;border-top:1px solid var(--border);background:var(--code-bg);font-size:.78em;max-height:400px;overflow-y:auto}
+.fiqh-warn{background:rgba(240,180,0,.1);border:1px solid var(--warn);border-radius:10px;padding:14px 18px;color:var(--warn);font-size:.9em;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* WAIT BAR */
+#waitBar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%) translateY(140%);z-index:9998;background:var(--panel);border:1px solid var(--gold);border-radius:14px;padding:10px 14px;min-width:min(620px,94vw);max-width:94vw;box-shadow:0 8px 32px rgba(0,0,0,.55);transition:transform .25s ease;display:flex;flex-direction:column;gap:8px}
+#waitBar.show{transform:translateX(-50%) translateY(0)}
+.wait-row{display:flex;align-items:center;gap:10px}
+.spinner{width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+#waitLabel{flex:1;font-size:.86em;color:var(--text);min-width:80px}
+#waitTimer{font-size:.82em;color:var(--gold);font-variant-numeric:tabular-nums;direction:ltr}
+.wait-bar-track{height:4px;background:var(--code-bg);border-radius:4px;overflow:hidden}
+.wait-bar-fill{height:100%;width:35%;background:linear-gradient(90deg,transparent,var(--gold),transparent);animation:shimmer 1.4s linear infinite}
+@keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
+#waitHint{font-size:.76em;color:var(--warn);display:none}
+
+@media print{
+ header,.tabs,.fiqh-toolbar,.raw-json-details,.log,.stream-out,.sources-list,#fiqhUrl,.file-inputs,.url-row,#waitBar,.rag-box{display:none !important}
+ body{background:#fff;color:#000}
+ .panel{box-shadow:none;border-color:#ccc;background:#fff}
+ .fiqh-summary{background:#f5f5f5;border-color:#ccc}
+ .step-card-enhanced{background:#fff;border-color:#ccc;break-inside:avoid}
+ .step-body{color:#000}
+ .conf-value,.conf-label{color:#000 !important}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">⚡ Gemini Lab <span>+ محرك الاستدلال الفقهي · RAG</span></div>
+  <input type="password" id="apiKeyInput" placeholder="أدخل مفتاح Gemini API (AIza...)">
+  <button class="btn gold" id="btnSaveKey">💾 حفظ</button>
+  <button class="btn" id="btnClearKey">🗑 مسح</button>
+  <span id="keyStatus" class="status-pill"><span class="dot"></span> المفتاح غير مضبوط</span>
+</header>
+
+<div class="tabs" id="tabs">
+  <button class="tab active" data-tab="api">🧪 اختبار API</button>
+  <button class="tab" data-tab="fiqh">⚖️ العشر خطوات + RAG</button>
+  <button class="tab" data-tab="chat">💬 محادثة</button>
+  <button class="tab" data-tab="templates">📋 قوالب</button>
+  <button class="tab" data-tab="speed">⚡ السرعة</button>
+  <button class="tab" data-tab="python">🐍 Python</button>
+  <button class="tab" data-tab="about">🪪 من ابتكرك</button>
+</div>
+
+<main>
+
+<!-- ================= API ================= -->
+<section class="panel" id="panel-api">
+  <h2>🧪 اختبار API — Interactions · GenerateContent · Embeddings · List Models</h2>
+  <p class="sub">كل الأنواع في مكان واحد. عند 503/429: إعادة محاولة ثم تبديل تلقائي للنموذج البديل.</p>
+  <div class="row">
+    <label>نوع النقطة
+      <select id="apiEndpoint">
+        <option value="interactions" selected>POST /v1beta/interactions</option>
+        <option value="generateContent">POST /v1beta/models/{model}:generateContent</option>
+        <option value="embedContent">POST /v1beta/models/{model}:embedContent</option>
+        <option value="listModels">GET /v1beta/models</option>
+      </select>
+    </label>
+    <label>النموذج الأساسي<select id="apiModel"></select></label>
+    <label>النموذج البديل
+      <select id="apiFallback">
+        <option value="gemini-2.5-flash-lite" selected>gemini-2.5-flash-lite (الأسرع)</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+        <option value="gemini-helium">gemini-helium</option>
+        <option value="">بدون تبديل</option>
+      </select>
+    </label>
+    <label>مستوى التفكير
+      <select id="apiThinking">
+        <option value="">افتراضي</option>
+        <option value="minimal">minimal</option>
+        <option value="low">low</option>
+        <option value="medium">medium</option>
+        <option value="high">high</option>
+        <option value="xhigh">xhigh</option>
+      </select>
+    </label>
+  </div>
+  <div class="row">
+    <label style="flex:4">الإدخال
+      <textarea id="apiInput">Explain how TCP congestion control works in two sentences.</textarea>
+    </label>
+  </div>
+  <div class="row">
+    <label>حد التوكنات<input type="number" id="apiMaxTokens" value="8192" min="1" max="1048576"></label>
+    <label style="flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;min-width:auto">
+      <input type="checkbox" id="apiStream" checked> Stream
+    </label>
+    <button class="btn primary" id="btnRunApi">▶ تشغيل</button>
+    <button class="btn" id="btnShowRequest">📄 الطلب JSON</button>
+    <button class="btn" id="btnCopyRequest">📋 نسخ</button>
+    <button class="btn" id="btnClearApiLog">🗑 مسح</button>
+  </div>
+  <div id="apiRequestBox" class="request-box" style="display:none"></div>
+  <div id="apiStreamOut" class="stream-out" style="display:none"></div>
+  <div id="apiLog" class="log" dir="ltr"></div>
+</section>
+
+<!-- ================= FIQH ================= -->
+<section class="panel hidden" id="panel-fiqh">
+  <h2>⚖️ محرك العشر خطوات — الفقه المالكي + RAG</h2>
+  <p class="sub">اختر المراحل، أضف مصادر (URL/ملف/عنوان فقط)، ابنِ فهرس RAG محلياً، ثم شغّل التحليل.</p>
+
+  <div class="row">
+    <label>النموذج<select id="fiqhModel"></select></label>
+    <label>البديل
+      <select id="fiqhFallback">
+        <option value="gemini-2.5-flash-lite" selected>gemini-2.5-flash-lite</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+        <option value="gemini-helium">gemini-helium</option>
+        <option value="">بدون تبديل</option>
+      </select>
+    </label>
+    <label>التفكير
+      <select id="fiqhThinking">
+        <option value="high" selected>high</option>
+        <option value="medium">medium</option>
+        <option value="low">low</option>
+        <option value="xhigh">xhigh</option>
+      </select>
+    </label>
+    <label>حد التوكنات<input type="number" id="fiqhMaxTokens" value="65536" min="1024" max="1048576"></label>
+  </div>
+
+  <h3>المراحل العشر (checkbox لتجاوز مرحلة)</h3>
+  <div class="stage-grid" id="stageGrid"></div>
+  <div class="row" style="margin-top:4px">
+    <button class="btn sm" id="btnAllStages">✓ الكل</button>
+    <button class="btn sm" id="btnNoneStages">✗ لا شيء</button>
+    <button class="btn sm" id="btnCoreStages">⚡ الأساسية (1,3,4,5,8,10)</button>
+  </div>
+
+  <h3>📚 المصادر</h3>
+  <div class="row url-row">
+    <label style="flex:3">رابط (URL)
+      <input type="url" id="fiqhUrl" value="https://seeasr.github.io/databrick/book/3.pdf">
+    </label>
+    <label style="flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;min-width:auto">
+      <input type="checkbox" id="urlTitleOnly"> عنوان فقط (بدون تحميل المحتوى)
+    </label>
+    <button class="btn" id="btnCheckUrl">🔍 تحقق</button>
+    <button class="btn primary" id="btnAddUrl">➕ إضافة</button>
+  </div>
+  <div id="urlStatus"></div>
+
+  <div class="row">
+    <label style="flex:2">عنوان مصدر (بدون تحميل)
+      <input type="text" id="fiqhTitleInput" placeholder="مثال: مذكرة باب النكاح — خليل">
+    </label>
+    <button class="btn" id="btnAddTitle">➕ إضافة عنوان</button>
+    <label class="file-inputs">رفع ملفات (متعدد)
+      <input type="file" id="fiqhFiles" multiple accept=".pdf,.txt,.md,.html,.htm,.json,.csv,.xml,.docx,.doc">
+    </label>
+    <button class="btn danger" id="btnClearSources">🗑 مسح الكل</button>
+  </div>
+
+  <div id="sourcesList" class="sources-list"></div>
+  <div id="sourcesTotal" class="sub" style="margin-top:6px"></div>
+
+  <h3>🧠 الفهرس المحلي (RAG — localStorage)</h3>
+  <div class="rag-box">
+    <div id="ragStats" class="rag-stats"></div>
+    <div class="row">
+      <button class="btn primary" id="btnBuildRag">🏗 بناء الفهرس</button>
+      <button class="btn" id="btnExportRag">⬇ تصدير JSON</button>
+      <button class="btn danger" id="btnClearRag">🗑 تفريغ الفهرس</button>
+      <label style="flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;min-width:auto">
+        <input type="checkbox" id="useRag" checked> استخدم الفهرس كسياق عند التشغيل
+      </label>
+    </div>
+    <div class="row">
+      <label style="flex:3">بحث دلالي في الفهرس
+        <input type="search" id="ragQuery" placeholder="اكتب استعلاماً للبحث داخل الفهرس المحلي...">
+      </label>
+      <button class="btn" id="btnRagSearch">🔍 بحث</button>
+    </div>
+    <div id="ragResults"></div>
+  </div>
+
+  <h3>السؤال</h3>
+  <div class="row">
+    <label style="flex:4"><textarea id="fiqhQuestion">ما حكم نكاح من يخشى الزنا؟</textarea></label>
+  </div>
+
+  <div class="row">
+    <button class="btn primary" id="btnRunFiqh">▶ تشغيل التحليل (Streaming)</button>
+    <button class="btn" id="btnShowFiqhRequest">📄 الطلب JSON</button>
+    <button class="btn" id="btnCopyFiqhRequest">📋 نسخ</button>
+    <button class="btn" id="btnGeneratePython">🐍 كود Python</button>
+    <button class="btn" id="btnClearFiqh">🗑 مسح</button>
+  </div>
+
+  <div id="fiqhRequestBox" class="request-box" style="display:none"></div>
+  <div id="fiqhStreamOut" class="stream-out" style="display:none"></div>
+  <div id="fiqhStepsView"></div>
+  <div id="fiqhMeta"></div>
+  <div id="fiqhLog" class="log" dir="ltr"></div>
+</section>
+
+<!-- ================= CHAT ================= -->
+<section class="panel hidden" id="panel-chat">
+  <h2>💬 محادثة متعددة الأدوار</h2>
+  <p class="sub">عبر <code>previous_interaction_id</code>.</p>
+  <div class="row">
+    <label>النموذج<select id="chatModel"></select></label>
+    <label>البديل
+      <select id="chatFallback">
+        <option value="gemini-2.5-flash-lite" selected>gemini-2.5-flash-lite</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+        <option value="gemini-helium">gemini-helium</option>
+        <option value="">بدون تبديل</option>
+      </select>
+    </label>
+    <label>التفكير
+      <select id="chatThinking">
+        <option value="high" selected>high</option>
+        <option value="medium">medium</option>
+        <option value="low">low</option>
+      </select>
+    </label>
+    <label>حد التوكنات<input type="number" id="chatMaxTokens" value="65536" min="1024" max="1048576"></label>
+  </div>
+  <div id="chatBox" class="stream-out" style="display:block;min-height:200px"></div>
+  <div class="row">
+    <label style="flex:3">رسالتك<textarea id="chatInput"></textarea></label>
+    <button class="btn primary" id="btnSendChat" style="align-self:flex-end">📨 إرسال</button>
+    <button class="btn" id="btnNewChat" style="align-self:flex-end">🔄 جديدة</button>
+  </div>
+  <div id="chatLog" class="log" dir="ltr" style="max-height:150px"></div>
+</section>
+
+<!-- ================= TEMPLATES ================= -->
+<section class="panel hidden" id="panel-templates">
+  <h2>📋 قوالب جاهزة</h2>
+  <h3>⚖️ الفقه المالكي</h3><div class="template-grid" id="fiqhTemplates"></div>
+  <h3>🌐 عامة</h3><div class="template-grid" id="generalTemplates"></div>
+</section>
+
+<!-- ================= SPEED ================= -->
+<section class="panel hidden" id="panel-speed">
+  <h2>⚡ قياس السرعة — TTFT</h2>
+  <div id="speedLeaderboard"></div>
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="btnClearSpeed">🗑 مسح</button>
+    <button class="btn" id="btnApplyFastest">⚡ تطبيق الأسرع</button>
+  </div>
+</section>
+
+<!-- ================= PYTHON ================= -->
+<section class="panel hidden" id="panel-python">
+  <h2>🐍 كود Python جاهز — RAG (SQLite / pgvector)</h2>
+  <p class="sub">
+    يدعم المصادر (URL/ملف/عنوان فقط)، التقطيع، التضمين، التخزين في <strong>SQLite</strong>
+    (sqlite-vec أو cosine في Python) أو <strong>pgvector</strong>، الاسترجاع top-k، ثم العشر خطوات.
+    يمكن استيراد فهرس localStorage عبر <code>--import-index</code>.
+  </p>
+  <div class="row">
+    <label>خلفية التخزين
+      <select id="pyBackend">
+        <option value="sqlite" selected>SQLite (sqlite-vec أو cosine)</option>
+        <option value="pgvector">PostgreSQL + pgvector</option>
+      </select>
+    </label>
+    <label>مسار SQLite<input id="pySqlite" value="fiqh_rag.sqlite3"></label>
+    <label>رابط PostgreSQL<input id="pyPg" value="postgresql://postgres:postgres@localhost:5432/fiqh"></label>
+    <label>TOP_K<input type="number" id="pyTopK" value="4" min="1" max="20"></label>
+  </div>
+  <div class="row">
+    <button class="btn primary" id="btnRegenPython">🔄 توليد</button>
+    <button class="btn gold" id="btnCopyPython">📋 نسخ الكود</button>
+  </div>
+  <pre id="pythonCode" style="max-height:620px;overflow-y:auto"># اضغط "توليد"</pre>
+</section>
+
+<!-- ================= ABOUT ================= -->
+<section class="panel hidden" id="panel-about">
+  <h2>🪪 من ابتكرك؟ والتخزين</h2>
+  <div class="about-content">
+    <p><strong>Gemini</strong> من <strong>Google DeepMind</strong>. عائلة Gemini 4: Hydrogen · Neon · Carbon · Helium.</p>
+    <h3>طبقات RAG</h3>
+    <ul>
+      <li><strong>المتصفح:</strong> <code>localStorage</code> — قطع + متجهات (Float32 base64) + بحث cosine.</li>
+      <li><strong>Python (SQLite):</strong> جدول <code>chunks</code> + <code>sqlite-vec</code> إن توفر، وإلا cosine في Python.</li>
+      <li><strong>Python (pgvector):</strong> <code>vector(768)</code> + <code>&lt;=&gt;</code> cosine distance.</li>
+    </ul>
+    <h3>التضمين</h3>
+    <p><code>gemini-embedding-001</code> عبر <code>batchEmbedContents</code> بـ 768 بعداً؛ <code>RETRIEVAL_DOCUMENT</code> للفهرس و<code>RETRIEVAL_QUERY</code> للسؤال.</p>
+  </div>
+</section>
+
+</main>
+
+<!-- WAIT BAR -->
+<div id="waitBar">
+  <div class="wait-row">
+    <span class="spinner"></span>
+    <span id="waitLabel">جارٍ...</span>
+    <span id="waitTimer">0s</span>
+    <button class="btn sm danger" id="btnCancelWait">إلغاء</button>
+  </div>
+  <div class="wait-bar-track"><div class="wait-bar-fill"></div></div>
+  <div id="waitHint"></div>
+</div>
+
+<script>
+// ==================== Constants ====================
+const API_BASE='https://generativelanguage.googleapis.com/v1beta';
+const STORAGE_KEY='gemini_lab_api_key';
+const SPEED_KEY='gemini_lab_speed_stats';
+const RAG_KEY='gemini_lab_rag_v1';
+const MAX_RETRIES=3, RETRY_BASE_MS=1000;
+const MAX_SOURCE_BYTES=100*1024*1024, MAX_SOURCE_TEXT=60000, MAX_TOTAL_TEXT=120000;
+const EMBED_MODEL='gemini-embedding-001', EMBED_DIM=768;
+
+const MODELS=[
+ {id:'gemini-4-hydrogen',label:'gemini-4-hydrogen',ttftEst:1200,note:'قد يعطي 503'},
+ {id:'gemini-helium',label:'gemini-helium',ttftEst:900,note:'أسرع'},
+ {id:'gemini-4-neon',label:'gemini-4-neon',ttftEst:1500,note:'متوسط'},
+ {id:'gemini-4-carbon',label:'gemini-4-carbon',ttftEst:3000,note:'استدلال'},
+ {id:'gemini-2.5-flash-lite',label:'gemini-2.5-flash-lite ⚡',ttftEst:360,note:'الأسرع'},
+ {id:'gemini-2.5-flash',label:'gemini-2.5-flash',ttftEst:610,note:'متوازن'},
+ {id:'gemini-2.5-pro',label:'gemini-2.5-pro',ttftEst:15000,note:'عميق'},
+ {id:'gemini-3.8-flash',label:'gemini-3.8-flash',ttftEst:800,note:'حديث'},
+ {id:'gemini-3-pro',label:'gemini-3-pro',ttftEst:12000,note:'متعدد'}
+];
+
+const STAGES=[
+ {id:1,name:'تصوير المسألة',type:'analysis',hint:'أطراف + قيود + حال'},
+ {id:2,name:'تحرير محل النزاع',type:'analysis',hint:'ما اتفق وما اختلف'},
+ {id:3,name:'الحكم',type:'quoted',hint:'المعتمد/الترجيح'},
+ {id:4,name:'الأقوال',type:'quoted',hint:'أقوال المالكية'},
+ {id:5,name:'الأدلة',type:'quoted',hint:'نصوص + إسناد'},
+ {id:6,name:'وجه الاستدلال',type:'inference',hint:'ربط الدليل بالحكم'},
+ {id:7,name:'الأصول والقواعد',type:'quoted',hint:'قواعد مالكية'},
+ {id:8,name:'الترجيح',type:'tarjih',hint:'مقارنة + authority'},
+ {id:9,name:'الاعتراضات',type:'analysis',hint:'ردود ومآخذ'},
+ {id:10,name:'الخلاصة',type:'analysis',hint:'ملخص'}
+];
+const STAGE_TYPES={quoted:{label:'منقول'},analysis:{label:'تحليل'},inference:{label:'استنباط'},tarjih:{label:'ترجيح'}};
+
+// ==================== State ====================
+let currentInteractionId=null, lastFixtureRequest=null;
+let SOURCES=[];                                   // {name,type,origin,url,text,pages,size,valid,loading,titleOnly}
+let RAG={dim:EMBED_DIM,model:EMBED_MODEL,builtAt:null,chunks:[]};
+
+// ==================== Utils ====================
+function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2400)}
+function sleep(ms,signal){return new Promise((res,rej)=>{const id=setTimeout(res,ms);if(signal)signal.addEventListener('abort',()=>{clearTimeout(id);rej(new DOMException('Aborted','AbortError'))},{once:true})})}
+function cosine(a,b){let d=0,na=0,nb=0;for(let i=0;i<a.length;i++){d+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i]}return d/(Math.sqrt(na)*Math.sqrt(nb)+1e-9)}
+function f32ToB64(f){const u=new Uint8Array(f.buffer);let s='';const C=0x8000;for(let i=0;i<u.length;i+=C)s+=String.fromCharCode.apply(null,u.subarray(i,i+C));return btoa(s)}
+function b64ToF32(b){const bin=atob(b);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Float32Array(u.buffer)}
+function log(id,msg,cls=''){const el=document.getElementById(id);if(!el)return;const d=document.createElement('div');d.className='log-line '+cls;d.textContent=msg;el.appendChild(d);el.scrollTop=el.scrollHeight}
+
+// ==================== Wait Bar ====================
+const waitState={active:false,start:0,timer:null,abort:null,hinted:false};
+const waitBar=document.getElementById('waitBar');
+function waitStart(label){
+  waitState.active=true;waitState.start=performance.now();waitState.hinted=false;
+  waitState.abort=new AbortController();
+  waitBar.classList.add('show');
+  document.getElementById('waitLabel').textContent=label||'جارٍ...';
+  document.getElementById('waitTimer').textContent='0s';
+  const hint=document.getElementById('waitHint');hint.style.display='none';hint.textContent='';
+  clearInterval(waitState.timer);
+  waitState.timer=setInterval(()=>{
+    const s=Math.floor((performance.now()-waitState.start)/1000);
+    document.getElementById('waitTimer').textContent=s+'s';
+    if(s>=15&&!waitState.hinted){
+      waitState.hinted=true;hint.style.display='block';
+      hint.textContent='⏳ يستغرق وقتاً أطول من المعتاد — قد يكون النموذج مزدحماً (503 محتمل). يمكنك الإلغاء أو الانتظار.';
+    }
+  },500);
+}
+function waitLabel(t){document.getElementById('waitLabel').textContent=t}
+function waitHint(t){const h=document.getElementById('waitHint');h.style.display=t?'block':'none';h.textContent=t||''}
+function waitEnd(){waitState.active=false;clearInterval(waitState.timer);waitBar.classList.remove('show');waitState.abort=null}
+function waitCancel(){if(waitState.abort)waitState.abort.abort()}
+document.getElementById('btnCancelWait').addEventListener('click',waitCancel);
+
+// ==================== Key ====================
+const apiKeyInput=document.getElementById('apiKeyInput'), keyStatus=document.getElementById('keyStatus');
+function getKey(){return apiKeyInput.value.trim()}
+function updateKeyStatus(){const k=getKey();keyStatus.className='status-pill'+(k?' ok':'');keyStatus.innerHTML=`<span class="dot"></span> ${k?'المفتاح مضبوط':'المفتاح غير مضبوط'}`}
+apiKeyInput.value=localStorage.getItem(STORAGE_KEY)||'';updateKeyStatus();
+apiKeyInput.addEventListener('input',updateKeyStatus);
+document.getElementById('btnSaveKey').addEventListener('click',()=>{localStorage.setItem(STORAGE_KEY,getKey());updateKeyStatus();toast('تم حفظ المفتاح')});
+document.getElementById('btnClearKey').addEventListener('click',()=>{localStorage.removeItem(STORAGE_KEY);apiKeyInput.value='';updateKeyStatus();toast('تم مسح المفتاح')});
+
+// ==================== Tabs ====================
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    document.querySelectorAll('.panel').forEach(p=>p.classList.add('hidden'));
+    document.getElementById('panel-'+tab.dataset.tab).classList.remove('hidden');
+    if(tab.dataset.tab==='speed')renderSpeedLeaderboard();
+    if(tab.dataset.tab==='python')renderPythonCode();
+    if(tab.dataset.tab==='fiqh')renderRag();
+  });
+});
+
+// ==================== Models ====================
+function populateModels(){
+  document.querySelectorAll('select[id$="Model"]').forEach(sel=>{
+    const cur=sel.value;
+    sel.innerHTML=MODELS.map(m=>`<option value="${m.id}">${m.label}${m.note?' — '+m.note:''}</option>`).join('');
+    if(cur&&MODELS.some(m=>m.id===cur))sel.value=cur;
+  });
+  const f=getFastestModel();
+  if(f)document.querySelectorAll('select[id$="Model"]').forEach(sel=>{if(MODELS.some(m=>m.id===f))sel.value=f});
+}
+populateModels();
+
+// ==================== Speed ====================
+function loadSpeedStats(){try{return JSON.parse(localStorage.getItem(SPEED_KEY)||'{}')}catch{return{}}}
+function recordSpeed(model,ttft,total){
+  const s=loadSpeedStats();
+  if(!s[model])s[model]={runs:0,ttftSum:0,totalSum:0,bestTtft:Infinity};
+  s[model].runs++;s[model].ttftSum+=ttft;s[model].totalSum+=total;
+  if(ttft<s[model].bestTtft)s[model].bestTtft=ttft;
+  localStorage.setItem(SPEED_KEY,JSON.stringify(s));
+}
+function getFastestModel(){
+  const s=loadSpeedStats();let best=null,v=Infinity;
+  for(const[m,x]of Object.entries(s))if(x.runs>0){const a=x.ttftSum/x.runs;if(a<v){v=a;best=m}}
+  return best;
+}
+function renderSpeedLeaderboard(){
+  const el=document.getElementById('speedLeaderboard'),s=loadSpeedStats();
+  const rows=Object.entries(s).map(([m,v])=>({model:m,runs:v.runs,avgTtft:v.ttftSum/v.runs,bestTtft:v.bestTtft,avgTotal:v.totalSum/v.runs,est:(MODELS.find(x=>x.id===m)?.ttftEst)||null})).sort((a,b)=>a.avgTtft-b.avgTtft);
+  if(!rows.length){el.innerHTML='<p class="sub">لا توجد إحصائيات بعد.</p>';return}
+  const f=rows[0];
+  el.innerHTML=`<p><span class="speed-badge fast">⚡ الأسرع: ${f.model}</span> متوسط TTFT: ${Math.round(f.avgTtft)}ms</p>
+  <table class="speed-table"><thead><tr><th>#</th><th>النموذج</th><th>التشغيلات</th><th>متوسط TTFT</th><th>أفضل TTFT</th><th>الإجمالي</th><th>تقدير</th></tr></thead>
+  <tbody>${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${r.model}</td><td>${r.runs}</td><td class="${r.avgTtft<800?'fast':(r.avgTtft>3000?'slow':'')}">${Math.round(r.avgTtft)}ms</td><td>${Math.round(r.bestTtft)}ms</td><td>${Math.round(r.avgTotal)}ms</td><td>${r.est?'~'+r.est+'ms':'—'}</td></tr>`).join('')}</tbody></table>`;
+}
+document.getElementById('btnClearSpeed').addEventListener('click',()=>{localStorage.removeItem(SPEED_KEY);renderSpeedLeaderboard();toast('تم المسح')});
+document.getElementById('btnApplyFastest').addEventListener('click',()=>{const f=getFastestModel();if(!f){toast('لا إحصائيات');return}document.querySelectorAll('select[id$="Model"]').forEach(sel=>{if(MODELS.some(m=>m.id===f))sel.value=f});toast('تم تطبيق '+f)});
+
+// ==================== Streaming core ====================
+function isRetryableStatus(s){return[500,502,503,504,429].includes(s)}
+async function streamOne({model,input,thinking,maxOutputTokens,previousInteractionId,stream,apiKey,onDelta,onThought,signal}){
+  const body={model,input};
+  if(stream)body.stream=true;
+  const gen={};if(thinking)gen.thinking_level=thinking;if(maxOutputTokens)gen.max_output_tokens=maxOutputTokens;
+  if(Object.keys(gen).length)body.generation_config=gen;
+  if(previousInteractionId)body.previous_interaction_id=previousInteractionId;
+
+  const startedAt=performance.now();let firstTokenAt=null,fullText='',thoughts='',finalInteraction=null,lastEvent='';
+  const res=await fetch(API_BASE+'/interactions',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-goog-api-key':apiKey,'Accept':stream?'text/event-stream':'application/json'},
+    body:JSON.stringify(body),signal
+  });
+  if(!res.ok){const txt=await res.text();const err=new Error(`HTTP ${res.status}: ${txt.slice(0,500)}`);err.status=res.status;err.body=txt;throw err}
+  const ct=res.headers.get('content-type')||'';const isSSE=ct.includes('event-stream');
+  if(!isSSE){
+    const data=await res.json();const totalMs=performance.now()-startedAt;
+    const ex=extractFromInteraction(data);
+    if(ex.thought&&onThought)onThought(ex.thought);
+    if(ex.text&&onDelta)onDelta(ex.text);
+    return{finalInteraction:data,ttftMs:totalMs,totalMs,text:ex.text,thoughts:ex.thought};
+  }
+  const reader=res.body.getReader(),decoder=new TextDecoder();let buffer='';
+  while(true){
+    const{done,value}=await reader.read();if(done)break;
+    buffer+=decoder.decode(value,{stream:true});
+    const lines=buffer.split('\n');buffer=lines.pop()||'';
+    for(const line of lines){
+      const t=line.trim();if(!t)continue;
+      if(t.startsWith('event:')){lastEvent=t.slice(6).trim();continue}
+      if(!t.startsWith('data:'))continue;
+      const payload=t.slice(5).trim();if(!payload||payload==='[DONE]')continue;
+      let data;try{data=JSON.parse(payload)}catch{continue}
+      if(data.interaction)finalInteraction=data.interaction;
+      else if(data.type==='interaction.complete'||lastEvent==='interaction.complete')finalInteraction=data;
+      const deltas=extractDeltaText(data,lastEvent);
+      for(const d of deltas){
+        if(firstTokenAt===null)firstTokenAt=performance.now();
+        if(d.kind==='text'){fullText+=d.text;if(onDelta)onDelta(d.text)}
+        else if(d.kind==='thought'){thoughts+=d.text;if(onThought)onThought(d.text)}
+      }
+    }
+  }
+  const totalMs=performance.now()-startedAt;
+  const ttftMs=firstTokenAt!==null?firstTokenAt-startedAt:totalMs;
+  if(!finalInteraction&&(fullText||thoughts))finalInteraction={steps:[
+    ...(thoughts?[{type:'thought',summary:[{text:thoughts}]}]:[]),
+    ...(fullText?[{type:'model_output',content:[{type:'text',text:fullText}]}]:[])]};
+  return{finalInteraction,ttftMs,totalMs,text:fullText,thoughts};
+}
+function extractDeltaText(data,eventName){
+  const out=[];
+  if(data.delta){const d=data.delta;
+    if(d.type==='text'&&typeof d.text==='string')out.push({kind:'text',text:d.text});
+    else if(d.type==='thought_summary'&&typeof d.text==='string')out.push({kind:'thought',text:d.text});
+    else if(typeof d.text==='string'&&d.text)out.push({kind:'text',text:d.text});
+  }
+  const parts=data.candidates?.[0]?.content?.parts;
+  if(Array.isArray(parts))for(const p of parts)if(typeof p.text==='string')out.push({kind:(p.thought===true||p.thoughtSignature)?'thought':'text',text:p.text});
+  if(!out.length&&typeof data.text==='string'&&data.text)out.push({kind:(eventName||'').includes('thought')?'thought':'text',text:data.text});
+  return out;
+}
+function extractFromInteraction(data){
+  let text='',thought='';
+  if(Array.isArray(data.steps))for(const s of data.steps){
+    if(s.type==='thought'&&Array.isArray(s.summary))thought+=s.summary.map(x=>x.text||'').join('');
+    else if(s.type==='model_output'&&Array.isArray(s.content))text+=s.content.map(c=>c.text||'').join('');
+  }
+  if(!text&&typeof data.output_text==='string')text=data.output_text;
+  return{text,thought};
+}
+async function runWithFallback({primaryModel,fallbackModel,input,thinking,maxOutputTokens,previousInteractionId,stream,logId,onDelta,onThought,signal,onRetry}){
+  const key=getKey();if(!key)throw new Error('أدخل مفتاح API أولاً.');
+  const models=[primaryModel];if(fallbackModel&&fallbackModel!==primaryModel)models.push(fallbackModel);
+  let lastErr=null;
+  for(let mi=0;mi<models.length;mi++){
+    const model=models[mi],isFallback=mi>0;
+    if(isFallback){log(logId,`⚠️ التبديل إلى النموذج البديل: ${model}`,'log-warn');waitLabel(`تبديل إلى ${model}...`)}
+    for(let attempt=0;attempt<MAX_RETRIES;attempt++){
+      if(signal&&signal.aborted)throw new DOMException('Aborted','AbortError');
+      if(attempt>0){
+        const wait=RETRY_BASE_MS*Math.pow(2,attempt-1);
+        log(logId,`⏳ إعادة المحاولة ${attempt}/${MAX_RETRIES-1} بعد ${wait}ms...`,'log-info');
+        waitLabel(`إعادة المحاولة ${attempt}/${MAX_RETRIES-1}...`);
+        if(onRetry)onRetry(attempt,model,wait);
+        await sleep(wait,signal);
+      }
+      log(logId,`POST /interactions  [model=${model}, attempt=${attempt+1}]`,'log-info');
+      try{
+        const r=await streamOne({model,input,thinking,maxOutputTokens,previousInteractionId:isFallback?null:previousInteractionId,stream,apiKey:key,onDelta,onThought,signal});
+        return{...r,modelUsed:model,isFallback};
+      }catch(err){
+        if(err.name==='AbortError')throw err;
+        lastErr=err;const status=err.status;const retryable=status?isRetryableStatus(status):true;
+        if(retryable){
+          log(logId,`[HTTP ${status||'NET'}] ${err.message.slice(0,200)}`,'log-warn');
+          if(attempt<MAX_RETRIES-1)continue;
+          break;
+        }else{
+          log(logId,`[HTTP ${status}] ${err.message.slice(0,200)}`,'log-err');
+          throw err;
+        }
+      }
+    }
+  }
+  throw lastErr||new Error('فشلت جميع المحاولات.');
+}
+
+// ==================== API TEST ====================
+function buildApiRequest(){
+  const endpoint=document.getElementById('apiEndpoint').value,model=document.getElementById('apiModel').value;
+  const input=document.getElementById('apiInput').value.trim(),thinking=document.getElementById('apiThinking').value;
+  const maxTokens=parseInt(document.getElementById('apiMaxTokens').value)||8192,stream=document.getElementById('apiStream').checked;
+  if(endpoint==='interactions'){const body={model,input};if(stream)body.stream=true;const gen={};if(thinking)gen.thinking_level=thinking;if(maxTokens)gen.max_output_tokens=maxTokens;if(Object.keys(gen).length)body.generation_config=gen;return{method:'POST',url:API_BASE+'/interactions',body}}
+  if(endpoint==='generateContent'){const body={contents:[{parts:[{text:input}]}]};const gen={};if(thinking)gen.thinkingConfig={thinkingLevel:thinking};if(maxTokens)gen.maxOutputTokens=maxTokens;if(Object.keys(gen).length)gen.generationConfig=gen;return{method:'POST',url:`${API_BASE}/models/${model}:generateContent`,body}}
+  if(endpoint==='embedContent')return{method:'POST',url:`${API_BASE}/models/${model}:embedContent`,body:{model:`models/${model}`,content:{parts:[{text:input}]}}};
+  if(endpoint==='listModels')return{method:'GET',url:`${API_BASE}/models`};
+  throw new Error('نوع نقطة غير معروف');
+}
+document.getElementById('btnShowRequest').addEventListener('click',()=>{const r=buildApiRequest();const b=document.getElementById('apiRequestBox');b.style.display='block';b.textContent=JSON.stringify({...r,headers:{'x-goog-api-key':'***'}},null,2)});
+document.getElementById('btnCopyRequest').addEventListener('click',async()=>{const r=buildApiRequest();try{await navigator.clipboard.writeText(JSON.stringify({...r,headers:{'x-goog-api-key':'***'}},null,2));toast('تم النسخ')}catch{toast('فشل')}});
+document.getElementById('btnClearApiLog').addEventListener('click',()=>{document.getElementById('apiLog').innerHTML='';const o=document.getElementById('apiStreamOut');o.style.display='none';o.innerHTML=''});
+document.getElementById('btnRunApi').addEventListener('click',async()=>{
+  const btn=document.getElementById('btnRunApi'),logId='apiLog';
+  document.getElementById('apiLog').innerHTML='';
+  const out=document.getElementById('apiStreamOut');out.style.display='block';out.innerHTML='';
+  btn.disabled=true;
+  const endpoint=document.getElementById('apiEndpoint').value,model=document.getElementById('apiModel').value,fallback=document.getElementById('apiFallback').value;
+  const input=document.getElementById('apiInput').value.trim(),thinking=document.getElementById('apiThinking').value;
+  const maxTokens=parseInt(document.getElementById('apiMaxTokens').value)||8192,stream=document.getElementById('apiStream').checked,key=getKey();
+  if(!key){log(logId,'[FAIL] أدخل مفتاح API','log-err');btn.disabled=false;return}
+  waitStart('إرسال الطلب...');
+  try{
+    if(endpoint==='listModels'){
+      log(logId,'GET /v1beta/models','log-info');
+      const res=await fetch(API_BASE+'/models',{headers:{'x-goog-api-key':key},signal:waitState.abort.signal});
+      const data=await res.json();log(logId,`[HTTP ${res.status}]`,res.ok?'log-ok':'log-err');out.textContent=JSON.stringify(data,null,2);return;
+    }
+    if(endpoint==='embedContent'){
+      log(logId,`POST /models/${model}:embedContent`,'log-info');
+      const res=await fetch(`${API_BASE}/models/${model}:embedContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({model:`models/${model}`,content:{parts:[{text:input}]}}),signal:waitState.abort.signal});
+      const data=await res.json();log(logId,`[HTTP ${res.status}]`,res.ok?'log-ok':'log-err');
+      const vec=data.embedding?.values||data.embeddings?.[0]?.values;
+      out.textContent=vec?`Embedding dim=${vec.length}\nFirst 5: ${vec.slice(0,5).map(x=>x.toFixed(4)).join(', ')}`:JSON.stringify(data,null,2);return;
+    }
+    if(endpoint==='generateContent'){
+      log(logId,`POST /models/${model}:generateContent`,'log-info');
+      const body={contents:[{parts:[{text:input}]}]};const gen={};if(thinking)gen.thinkingConfig={thinkingLevel:thinking};if(maxTokens)gen.maxOutputTokens=maxTokens;if(Object.keys(gen).length)gen.generationConfig=gen;
+      const res=await fetch(`${API_BASE}/models/${model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body),signal:waitState.abort.signal});
+      const data=await res.json();log(logId,`[HTTP ${res.status}]`,res.ok?'log-ok':'log-err');
+      const txt=data.candidates?.[0]?.content?.parts?.map(p=>p.text).join('')||'';out.textContent=txt||JSON.stringify(data,null,2);return;
+    }
+    let fullText='',thoughts='',first=false;
+    const result=await runWithFallback({
+      primaryModel:model,fallbackModel:fallback,input,thinking,maxOutputTokens:maxTokens,previousInteractionId:null,stream,logId,
+      signal:waitState.abort.signal,
+      onDelta:t=>{if(!first){first=true;out.textContent='';waitLabel('يتدفق الرد...')}fullText+=t;out.textContent+=t;out.scrollTop=out.scrollHeight},
+      onThought:t=>{thoughts+=t}
+    });
+    recordSpeed(result.modelUsed,result.ttftMs,result.totalMs);
+    if(!fullText){const ex=extractFromInteraction(result.finalInteraction||{});fullText=ex.text;out.textContent=fullText}
+    log(logId,`✅ TTFT=${Math.round(result.ttftMs)}ms  Total=${Math.round(result.totalMs)}ms  model=${result.modelUsed}`,result.isFallback?'log-warn':'log-ok');
+  }catch(err){
+    if(err.name==='AbortError')log(logId,'⛔ تم الإلغاء بواسطة المستخدم','log-warn');
+    else{log(logId,'[FAIL] '+err.message,'log-err');if(err.status===503)log(logId,'💡 جرّب نموذجاً بديلاً أو أعد المحاولة.','log-gold')}
+  }finally{waitEnd();btn.disabled=false}
+});
+
+// ==================== FIQH stages ====================
+function renderStages(){
+  const g=document.getElementById('stageGrid');
+  g.innerHTML=STAGES.map(s=>`<label class="stage-item checked" data-id="${s.id}"><input type="checkbox" checked data-stage="${s.id}"><span>${s.id}. ${s.name}</span><span class="tag tag-${s.type}">${STAGE_TYPES[s.type].label}</span></label>`).join('');
+  g.querySelectorAll('input').forEach(cb=>cb.addEventListener('change',()=>cb.closest('.stage-item').classList.toggle('checked',cb.checked)));
+}
+renderStages();
+function setStages(pred){document.querySelectorAll('#stageGrid input').forEach(cb=>{cb.checked=pred(parseInt(cb.dataset.stage));cb.closest('.stage-item').classList.toggle('checked',cb.checked)})}
+document.getElementById('btnAllStages').addEventListener('click',()=>setStages(()=>true));
+document.getElementById('btnNoneStages').addEventListener('click',()=>setStages(()=>false));
+document.getElementById('btnCoreStages').addEventListener('click',()=>{const c=new Set([1,3,4,5,8,10]);setStages(id=>c.has(id))});
+function getSelectedStages(){const o=[];document.querySelectorAll('#stageGrid input').forEach(cb=>{if(cb.checked)o.push(parseInt(cb.dataset.stage))});return o}
+
+// ==================== SOURCES: universal extractors ====================
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+function detectType(name,mime){
+  const n=(name||'').toLowerCase(),m=(mime||'').toLowerCase();
+  if(n.endsWith('.pdf')||m==='application/pdf')return'pdf';
+  if(n.endsWith('.docx')||m.includes('wordprocessingml'))return'docx';
+  if(n.endsWith('.doc'))return'doc';
+  if(n.endsWith('.html')||n.endsWith('.htm')||m.includes('text/html'))return'html';
+  if(n.endsWith('.json')||m==='application/json')return'json';
+  if(n.endsWith('.xml')||m.includes('xml'))return'xml';
+  if(n.endsWith('.csv')||m==='text/csv')return'csv';
+  if(n.endsWith('.md')||n.endsWith('.markdown'))return'md';
+  if(m.startsWith('text/')||n.endsWith('.txt'))return'txt';
+  return'txt';
+}
+function validateBlob(blob){
+  if(!blob||blob.size===0)return{ok:false,reason:'الملف فارغ'};
+  if(blob.size>MAX_SOURCE_BYTES)return{ok:false,reason:`كبير جداً (${(blob.size/1048576).toFixed(1)}MB > 100MB)`};
+  return{ok:true};
+}
+async function extractPdf(buf){
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;let t='';
+  for(let i=1;i<=pdf.numPages;i++){const p=await pdf.getPage(i);const c=await p.getTextContent();t+=c.items.map(it=>it.str+(it.hasEOL?'\n':' ')).join('')+'\n'}
+  return{text:t.replace(/[ \t]+/g,' ').trim(),pages:pdf.numPages};
+}
+async function extractDocx(buf){
+  const zip=await JSZip.loadAsync(buf);const f=zip.file('word/document.xml');
+  if(!f)throw new Error('DOCX بدون word/document.xml');
+  const xml=await f.async('string');
+  let t=xml.replace(/<\/w:p>/g,'\n').replace(/<w:br[^>]*\/>/g,'\n').replace(/<[^>]+>/g,' ').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim();
+  return{text:t,pages:null};
+}
+async function extractHtml(blob){
+  const h=await blob.text();
+  try{const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('script,style,noscript').forEach(n=>n.remove());return{text:(d.body?.textContent||'').replace(/\s+/g,' ').trim(),pages:null}}
+  catch{return{text:h.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim(),pages:null}}
+}
+async function extractJson(blob){const raw=await blob.text();try{return{text:JSON.stringify(JSON.parse(raw),null,2),pages:null}}catch{return{text:raw,pages:null}}}
+async function extractFromBlob(blob,name,mime){
+  const t=detectType(name,mime);
+  if(t==='pdf')return extractPdf(await blob.arrayBuffer());
+  if(t==='docx')return extractDocx(await blob.arrayBuffer());
+  if(t==='html')return extractHtml(blob);
+  if(t==='json')return extractJson(blob);
+  return{text:await blob.text(),pages:null};
+}
+function sourceIcon(t){return({pdf:'📕',docx:'📘',doc:'📘',txt:'📄',md:'📝',html:'🌐',json:'🧬',xml:'📑',csv:'📊',url:'🔗',title:'🏷️'})[t]||'📄'}
+
+function renderSources(){
+  const list=document.getElementById('sourcesList'),tot=document.getElementById('sourcesTotal');
+  if(!SOURCES.length){list.innerHTML='';tot.textContent='';return}
+  list.innerHTML=SOURCES.map((s,i)=>{
+    const cls=s.valid===false?'invalid':s.loading?'loading':s.titleOnly?'titleonly':'valid';
+    const badge=s.titleOnly?`<span class="source-type-badge title">TITLE ONLY</span>`
+      :s.origin==='url'?`<span class="source-type-badge url">URL · ${s.type}</span>`
+      :`<span class="source-type-badge ${s.type}">${s.type.toUpperCase()}</span>`;
+    const d=[];if(s.pages)d.push(`${s.pages} صفحة`);if(s.size)d.push(`${(s.size/1024).toFixed(1)} KB`);
+    if(s.text)d.push(`${s.text.length} حرف`);if(s.error)d.push(`❌ ${s.error}`);if(s.url)d.push(s.url.slice(0,60));
+    return`<div class="source-item ${cls}" data-idx="${i}"><span class="source-icon">${sourceIcon(s.type)}</span>
+      <div class="source-meta"><div class="source-name">${escapeHtml(s.name)}</div>
+      <div class="source-details">${badge} ${d.map(x=>escapeHtml(x)).join(' · ')}</div></div>
+      <button class="btn sm" data-remove-source="${i}" title="حذف">✕</button></div>`;
+  }).join('');
+  list.querySelectorAll('[data-remove-source]').forEach(b=>b.addEventListener('click',()=>{SOURCES.splice(parseInt(b.dataset.removeSource),1);renderSources()}));
+  const chars=SOURCES.reduce((a,s)=>a+(s.text?.length||0),0),valid=SOURCES.filter(s=>s.valid!==false).length;
+  tot.innerHTML=`<span class="badge ok">${valid} مصدر صالح</span><span class="badge">${chars.toLocaleString()} حرف</span>${chars>MAX_TOTAL_TEXT?`<span class="badge warn">⚠️ سيُقتطع السياق إلى ${MAX_TOTAL_TEXT.toLocaleString()}</span>`:''}`;
+}
+
+// file upload
+document.getElementById('fiqhFiles').addEventListener('change',async e=>{
+  const files=Array.from(e.target.files||[]);
+  for(const file of files){
+    const idx=SOURCES.length;
+    SOURCES.push({name:file.name,type:detectType(file.name,file.type),origin:'file',loading:true,size:file.size,valid:true});
+    renderSources();
+    try{
+      const v=validateBlob(file);if(!v.ok)throw new Error(v.reason);
+      const{text,pages}=await extractFromBlob(file,file.name,file.type);
+      if(!text||!text.trim())throw new Error('لا يوجد نص مستخرج');
+      Object.assign(SOURCES[idx],{loading:false,valid:true,text:text.slice(0,MAX_SOURCE_TEXT),pages:pages||null});
+      renderSources();toast(`✅ ${file.name}`);
+    }catch(err){Object.assign(SOURCES[idx],{loading:false,valid:false,error:err.message});renderSources();toast(`❌ ${file.name}: ${err.message}`)}
+  }
+  e.target.value='';
+});
+
+// URL check / add
+async function fetchUrlInfo(url){
+  const res=await fetch(url,{method:'GET',mode:'cors'});
+  if(!res.ok)throw new Error(`HTTP ${res.status}`);
+  const ct=res.headers.get('content-type')||'',cl=res.headers.get('content-length');
+  const name=url.split('/').pop().split('?')[0]||'download';
+  return{res,ct,size:cl?parseInt(cl):null,name,type:detectType(name,ct)};
+}
+document.getElementById('btnCheckUrl').addEventListener('click',async()=>{
+  const btn=document.getElementById('btnCheckUrl'),url=document.getElementById('fiqhUrl').value.trim(),st=document.getElementById('urlStatus');
+  if(!url){st.innerHTML='<div class="url-status warn">⚠️ أدخل رابطاً</div>';return}
+  btn.disabled=true;st.innerHTML='<div class="url-status info">⏳ تحقق...</div>';
+  try{const{res,ct,size,name,type}=await fetchUrlInfo(url);
+    st.innerHTML=`<div class="url-status ok">✅ صالح — HTTP ${res.status} · النوع: ${type} · الحجم: ${size?(size/1024).toFixed(1)+' KB':'غير معروف'} · ${escapeHtml(name)}</div>`;
+  }catch(err){st.innerHTML=`<div class="url-status err">❌ ${escapeHtml(err.message)} — تحقق من CORS</div>`}
+  finally{btn.disabled=false}
+});
+document.getElementById('btnAddUrl').addEventListener('click',async()=>{
+  const btn=document.getElementById('btnAddUrl'),url=document.getElementById('fiqhUrl').value.trim(),st=document.getElementById('urlStatus');
+  if(!url){st.innerHTML='<div class="url-status warn">⚠️ أدخل رابطاً</div>';return}
+  const titleOnly=document.getElementById('urlTitleOnly').checked;
+  const name=url.split('/').pop()||url;
+  if(titleOnly){
+    SOURCES.push({name,type:'title',origin:'title',url,titleOnly:true,valid:true});
+    renderSources();st.innerHTML=`<div class="url-status ok">🏷️ أُضيف كعنوان فقط (بدون تحميل): ${escapeHtml(name)}</div>`;return;
+  }
+  btn.disabled=true;st.innerHTML='<div class="url-status info">⏳ تحميل...</div>';
+  const idx=SOURCES.length;SOURCES.push({name,type:'url',origin:'url',url,loading:true,valid:true});renderSources();
+  try{
+    const{res,ct,size,name:fn,type}=await fetchUrlInfo(url);const blob=await res.blob();
+    const v=validateBlob(blob);if(!v.ok)throw new Error(v.reason);
+    const{text,pages}=await extractFromBlob(blob,fn,ct);
+    if(!text||!text.trim())throw new Error('لا يوجد نص مستخرج');
+    Object.assign(SOURCES[idx],{name:fn,type,loading:false,valid:true,size:blob.size,text:text.slice(0,MAX_SOURCE_TEXT),pages:pages||null});
+    renderSources();st.innerHTML=`<div class="url-status ok">✅ تم إضافة ${escapeHtml(fn)}</div>`;toast('تم التحميل');
+  }catch(err){Object.assign(SOURCES[idx],{loading:false,valid:false,error:err.message});renderSources();st.innerHTML=`<div class="url-status err">❌ ${escapeHtml(err.message)}</div>`}
+  finally{btn.disabled=false}
+});
+document.getElementById('btnAddTitle').addEventListener('click',()=>{
+  const inp=document.getElementById('fiqhTitleInput'),name=inp.value.trim();
+  if(!name){toast('أدخل عنواناً');return}
+  SOURCES.push({name,type:'title',origin:'title',titleOnly:true,valid:true});
+  inp.value='';renderSources();toast('🏷️ أُضيف عنوان فقط');
+});
+document.getElementById('btnClearSources').addEventListener('click',()=>{SOURCES=[];renderSources();document.getElementById('urlStatus').innerHTML='';toast('تم المسح')});
+
+// ==================== EMBEDDINGS (batch) ====================
+async function embedBatch(texts,taskType,signal){
+  const key=getKey();if(!key)throw new Error('أدخل مفتاح API');
+  const url=`${API_BASE}/models/${EMBED_MODEL}:batchEmbedContents?key=${encodeURIComponent(key)}`;
+  const body={requests:texts.map(t=>({model:`models/${EMBED_MODEL}`,content:{parts:[{text:t}]},outputDimensionality:EMBED_DIM,taskType}))};
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});
+  if(!r.ok)throw new Error('HTTP '+r.status+': '+(await r.text()).slice(0,200));
+  const j=await r.json();
+  return j.embeddings.map(e=>new Float32Array(e.values));
+}
+
+// ==================== RAG (localStorage) ====================
+function chunkText(text,size=800,overlap=120){
+  const out=[];let i=0;
+  while(i<text.length&&out.length<3000){
+    let end=Math.min(text.length,i+size);
+    if(end<text.length){const cut=text.lastIndexOf('\n',end);if(cut>i+size*0.6)end=cut}
+    const p=text.slice(i,end).trim();
+    if(p.length>30)out.push(p);
+    i=Math.max(end-overlap,i+1);
+  }
+  return out;
+}
+function loadRag(){
+  try{
+    const raw=localStorage.getItem(RAG_KEY);
+    if(!raw)return;
+    const o=JSON.parse(raw);
+    RAG={dim:o.dim||EMBED_DIM,model:o.model||EMBED_MODEL,builtAt:o.builtAt||null,
+      chunks:(o.chunks||[]).map(c=>({text:c.t,source:c.s,page:c.p,vec:b64ToF32(c.v)}))};
+  }catch(e){console.warn('loadRag',e)}
+  renderRag();
+}
+function saveRag(){
+  const original=RAG.chunks.length;let chunks=RAG.chunks.slice();
+  for(let a=0;a<4;a++){
+    try{
+      const o={dim:RAG.dim,model:RAG.model,builtAt:RAG.builtAt,
+        chunks:chunks.map(c=>({t:c.text,s:c.source,p:c.page,v:f32ToB64(c.vec)}))};
+      localStorage.setItem(RAG_KEY,JSON.stringify(o));
+      RAG.chunks=chunks;
+      return{ok:true,kept:chunks.length,trimmed:chunks.length<original};
+    }catch(e){
+      chunks=chunks.slice(0,Math.floor(chunks.length*0.6));
+      if(!chunks.length)break;
+    }
+  }
+  return{ok:false,kept:0,trimmed:true};
+}
+function renderRag(){
+  const st=document.getElementById('ragStats');
+  const n=RAG.chunks.length;
+  const approx=n?(n*(4096+800)/1048576).toFixed(1)+' MB':'0 MB';
+  st.innerHTML=n
+    ?`<span class="badge ok">${n} قطعة</span><span class="badge">بُعد ${RAG.dim}</span><span class="badge">~${approx}</span><span class="badge">${RAG.builtAt?new Date(RAG.builtAt).toLocaleString('ar'):''}</span>`
+    :`<span class="badge warn">الفهرس فارغ — ابنِه من المصادر المحمّلة</span>`;
+}
+document.getElementById('btnBuildRag').addEventListener('click',async()=>{
+  const loaded=SOURCES.filter(s=>s.valid!==false&&s.text&&s.text.length>50);
+  if(!loaded.length){toast('لا توجد مصادر محمّلة');return}
+  const btn=document.getElementById('btnBuildRag');btn.disabled=true;
+  waitStart('تقطيع المصادر...');
+  try{
+    const chunks=[];
+    for(const s of loaded){
+      const parts=chunkText(s.text,800,120);
+      parts.forEach(t=>chunks.push({text:t,source:s.name,page:s.page||null}));
+    }
+    if(!chunks.length)throw new Error('لا توجد قطع');
+    const vecs=[];const B=16;
+    for(let i=0;i<chunks.length;i+=B){
+      const batch=chunks.slice(i,i+B);
+      waitLabel(`تضمين ${Math.min(i+B,chunks.length)}/${chunks.length} قطعة...`);
+      const v=await embedBatch(batch.map(c=>c.text),'RETRIEVAL_DOCUMENT',waitState.abort.signal);
+      vecs.push(...v);
+    }
+    RAG={dim:EMBED_DIM,model:EMBED_MODEL,builtAt:Date.now(),chunks:chunks.map((c,i)=>({...c,vec:vecs[i]}))};
+    const res=saveRag();
+    renderRag();
+    if(res.ok)toast(res.trimmed?`تم البناء (${res.kept} قطعة — اقتُطع بسبب امتلاء التخزين)`:`تم بناء الفهرس: ${res.kept} قطعة`);
+    else toast('تعذر حفظ الفهرس (مساحة localStorage ممتلئة)');
+  }catch(err){
+    if(err.name==='AbortError')toast('تم الإلغاء');
+    else toast('فشل: '+err.message);
+  }finally{waitEnd();btn.disabled=false}
+});
+document.getElementById('btnClearRag').addEventListener('click',()=>{localStorage.removeItem(RAG_KEY);RAG={dim:EMBED_DIM,model:EMBED_MODEL,builtAt:null,chunks:[]};renderRag();document.getElementById('ragResults').innerHTML='';toast('تم تفريغ الفهرس')});
+document.getElementById('btnExportRag').addEventListener('click',()=>{
+  if(!RAG.chunks.length){toast('الفهرس فارغ');return}
+  const o={dim:RAG.dim,model:RAG.model,builtAt:RAG.builtAt,chunks:RAG.chunks.map(c=>({text:c.text,source:c.source,page:c.page,vec:Array.from(c.vec)}))};
+  const blob=new Blob([JSON.stringify(o,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='rag-index.json';a.click();URL.revokeObjectURL(a.href);
+  toast('تم التصدير — استخدمه في Python عبر --import-index');
+});
+document.getElementById('btnRagSearch').addEventListener('click',async()=>{
+  const q=document.getElementById('ragQuery').value.trim();if(!q){toast('اكتب استعلاماً');return}
+  if(!RAG.chunks.length){toast('الفهرس فارغ');return}
+  const btn=document.getElementById('btnRagSearch');btn.disabled=true;
+  waitStart('بحث دلالي...');
+  try{
+    const qv=(await embedBatch([q],'RETRIEVAL_QUERY',waitState.abort.signal))[0];
+    const scored=RAG.chunks.map(c=>({...c,score:cosine(qv,c.vec)})).sort((a,b)=>b.score-a.score);
+    document.getElementById('ragResults').innerHTML=scored.slice(0,8).map((c,i)=>`
+      <div class="chunk-card"><div class="chunk-head"><span>#${i+1}</span><span class="badge">${(c.score*100).toFixed(1)}%</span><span class="chunk-src">${escapeHtml(c.source||'')}</span></div>
+      <div class="chunk-body">${escapeHtml(c.text.slice(0,400))}${c.text.length>400?'…':''}</div></div>`).join('');
+  }catch(err){if(err.name!=='AbortError')toast('فشل: '+err.message)}
+  finally{waitEnd();btn.disabled=false}
+});
+loadRag();
+
+// ==================== Build prompt ====================
+function buildSourceBlock(ragHits){
+  const parts=[];
+  for(const s of SOURCES){
+    if(s.valid===false)continue;
+    if(s.titleOnly){parts.push(`[مصدر بدون تحميل: ${s.name}]${s.url?' — '+s.url:''}`);continue}
+    if(s.text)parts.push(`[المصدر: ${s.name}]\n${s.text.slice(0,MAX_SOURCE_TEXT)}`);
+  }
+  if(ragHits&&ragHits.length){
+    ragHits.forEach((h,i)=>{parts.push(`[RAG ${i+1} — ${h.source||'محلي'} — ${(h.score*100).toFixed(1)}%]\n${h.text}`)});
+  }
+  if(!parts.length)return'';
+  let total=0;const out=[];
+  for(const p of parts){
+    const rem=MAX_TOTAL_TEXT-total;
+    if(rem<=200)break;
+    const c=p.slice(0,rem);total+=c.length;out.push(c);
+  }
+  return out.join('\n\n'+'─'.repeat(40)+'\n\n');
+}
+function buildFiqhPrompt(ragHits){
+  const selected=getSelectedStages(),question=document.getElementById('fiqhQuestion').value.trim();
+  if(!question)throw new Error('اكتب السؤال');
+  if(!selected.length)throw new Error('اختر مرحلة واحدة على الأقل');
+  const stageLines=selected.map(id=>{const s=STAGES.find(x=>x.id===id);return`${s.id}. ${s.name} → step_type="${s.type}" — ${s.hint}`}).join('\n');
+  const schema=selected.map(id=>{const s=STAGES.find(x=>x.id===id);return`    {"index": ${s.id}, "name": "${s.name}", "step_type": "${s.type}", "content": "...", "sources": []}`}).join(',\n');
+  let prompt=`أنت محلل فقهي مالكي. أنتج تحليلاً من ${selected.length} خطوة بالترتيب المطلوب فقط، وكل خطوة تحمل step_type من: quoted / analysis / inference / tarjih.
+
+قواعد صارمة:
+1. لا تخترع نصاً ولا قولاً ولا مصدراً. كل ما تكتبه إما منقول من المصادر أو تحليل/استنتاج مبني عليه.
+2. إن لم يتضح الجواب فاكتب: "لا يتضح من السياق" ولا تخترع.
+3. الترجيح (إن طُلب) لا يُنتج حكماً جديداً، بل يقارن الأقوال ويشير إلى authority: معتمد / مشهور / راجح / ضعيف / رواية.
+4. اذكر أرقام المصادر [1] [2] عند كل نقل.
+5. بعض المصادر قد تكون معروضة بالعنوان فقط (بدون محتوى) — يمكنك الإشارة إليها في حقل sources، لكن لا تنقل منها نصاً.
+6. لا تُصدر فتوى؛ قدّم التحليل فقط.
+
+الخطوات المطلوبة (${selected.length}):
+${stageLines}
+`;
+  const block=buildSourceBlock(ragHits);
+  if(block)prompt+=`المصادر:\n${block}\n\n`;
+  prompt+=`السؤال: ${question}
+
+أرجع JSON فقط:
+{
+  "steps": [
+${schema}
+  ],
+  "final_confidence": "high|medium|low"
+}`;
+  return{prompt,selected,question};
+}
+function buildFiqhRequestBody(ragHits){
+  const{prompt,selected,question}=buildFiqhPrompt(ragHits);
+  const model=document.getElementById('fiqhModel').value,thinking=document.getElementById('fiqhThinking').value;
+  const maxTokens=parseInt(document.getElementById('fiqhMaxTokens').value)||65536;
+  return{body:{model,input:prompt,stream:true,generation_config:{thinking_level:thinking,max_output_tokens:maxTokens}},selected,question,model};
+}
+document.getElementById('btnShowFiqhRequest').addEventListener('click',()=>{
+  try{const{body}=buildFiqhRequestBody();const b=document.getElementById('fiqhRequestBox');b.style.display='block';b.textContent=JSON.stringify(body,null,2)}
+  catch(err){log('fiqhLog','[FAIL] '+err.message,'log-err')}
+});
+document.getElementById('btnCopyFiqhRequest').addEventListener('click',async()=>{
+  try{const{body}=buildFiqhRequestBody();await navigator.clipboard.writeText(JSON.stringify(body,null,2));toast('تم النسخ')}catch(err){toast('فشل: '+err.message)}
+});
+document.getElementById('btnClearFiqh').addEventListener('click',()=>{
+  document.getElementById('fiqhLog').innerHTML='';document.getElementById('fiqhStepsView').innerHTML='';
+  document.getElementById('fiqhMeta').innerHTML='';const o=document.getElementById('fiqhStreamOut');o.style.display='none';o.innerHTML='';
+  document.getElementById('fiqhRequestBox').style.display='none';
+});
+
+// ==================== Parse + Render ====================
+function parseStepsJson(text){
+  let s=text.trim();
+  const f=s.match(/```(?:json)?\s*([\s\S]*?)```/);if(f)s=f[1].trim();
+  const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a>=0&&b>a)s=s.slice(a,b+1);
+  try{return JSON.parse(s)}catch{try{return JSON.parse(s.replace(/,\s*}/g,'}').replace(/,\s*]/g,']'))}catch{return null}}
+}
+function uniqueSources(steps){const set=new Set();steps.forEach(s=>(s.sources||[]).forEach(n=>set.add(n)));return set.size}
+function countType(steps,t){return steps.filter(s=>s.step_type===t).length}
+function contentToHtml(c){
+  let h=escapeHtml(c||'');
+  h=h.replace(/\[(\d+)\]/g,'<span class="src-ref" title="مصدر $1">[$1]</span>');
+  h=h.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+  return h.split(/\n\n+/).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
+}
+function stepsAsText(d){
+  let o=`الثقة النهائية: ${d.final_confidence||'?'}\n${'═'.repeat(50)}\n\n`;
+  (d.steps||[]).forEach(s=>{
+    o+=`【${s.index}】${s.name||''}  [${STAGE_TYPES[s.step_type]?.label||s.step_type||'?'}]\n${'─'.repeat(40)}\n${s.content||''}\n`;
+    if(s.sources&&s.sources.length)o+=`\n📚 المصادر: ${s.sources.map(n=>'['+n+']').join(' ')}\n`;
+    if(s.authority_refs&&s.authority_refs.length)o+=`⚖️ المرجعية: ${s.authority_refs.join(' · ')}\n`;
+    o+='\n';
+  });
+  return o;
+}
+function renderStepsView(data){
+  const view=document.getElementById('fiqhStepsView');
+  if(!data||!Array.isArray(data.steps)||!data.steps.length){
+    view.innerHTML='<div class="fiqh-warn">⚠️ لم يُرجع النموذج JSON منظماً. راجع النص الخام.</div>';return;
+  }
+  const steps=data.steps,conf=(data.final_confidence||'').toLowerCase();
+  const confClass=conf==='high'?'conf-high':conf==='medium'?'conf-medium':conf==='low'?'conf-low':'conf-unknown';
+  const confLabel=conf==='high'?'عالية':conf==='medium'?'متوسطة':conf==='low'?'منخفضة':'غير محدد';
+  const html=steps.map(s=>{
+    const type=s.step_type||'analysis',label=STAGE_TYPES[type]?.label||type;
+    const auth=(s.authority_refs||[]).length?`<span class="step-auth">${s.authority_refs.map(a=>`<span class="auth-ref">${escapeHtml(a)}</span>`).join('')}</span>`:'';
+    const src=(s.sources||[]).length?`<div class="step-sources"><span>📚 المصادر:</span>${s.sources.map(n=>`<span class="src-ref">[${n}]</span>`).join('')}</div>`:'';
+    return`<details class="step-card-enhanced type-${type}" data-step="${s.index}"><summary class="step-header"><span class="step-num">${s.index}</span><span class="step-name">${escapeHtml(s.name||'')}</span><span class="step-type-tag tag-${type}">${escapeHtml(label)}</span>${auth}</summary><div class="step-body">${contentToHtml(s.content||'')}${src}</div></details>`;
+  }).join('');
+  view.innerHTML=`<div class="fiqh-result">
+    <div class="fiqh-summary"><div class="conf-box ${confClass}"><span class="conf-label">الثقة النهائية</span><span class="conf-value">${escapeHtml(confLabel)}</span></div>
+    <div class="fiqh-stats"><span>📊 ${steps.length} خطوة</span><span>📚 ${uniqueSources(steps)} مصدر</span><span>📖 ${countType(steps,'quoted')} منقول</span><span>⚖️ ${countType(steps,'tarjih')} ترجيح</span></div></div>
+    <div class="fiqh-toolbar"><input type="search" id="fiqhSearch" placeholder="🔍 بحث في الخطوات...">
+      <button class="btn sm" id="btnViewCompact">📄 مختصر</button><button class="btn sm" id="btnViewFull">📖 تفصيلي</button>
+      <button class="btn sm" id="btnExpandAllSteps">⬇ فتح</button><button class="btn sm" id="btnCollapseAllSteps">⬆ طي</button>
+      <button class="btn sm" id="btnCopyResultText">📋 نسخ كنص</button><button class="btn sm" id="btnPrintResult">🖨 طباعة</button></div>
+    <div class="steps-container" id="stepsContainer">${html}</div>
+    <details class="raw-json-details"><summary>🔧 JSON الخام</summary><pre>${escapeHtml(JSON.stringify(data,null,2))}</pre></details></div>`;
+  document.getElementById('fiqhSearch').addEventListener('input',e=>{
+    const q=e.target.value.trim().toLowerCase();
+    document.querySelectorAll('#stepsContainer .step-card-enhanced').forEach(c=>{c.style.display=(!q||c.textContent.toLowerCase().includes(q))?'':'none'});
+  });
+  document.getElementById('btnExpandAllSteps').addEventListener('click',()=>document.querySelectorAll('#stepsContainer .step-card-enhanced').forEach(c=>c.open=true));
+  document.getElementById('btnCollapseAllSteps').addEventListener('click',()=>document.querySelectorAll('#stepsContainer .step-card-enhanced').forEach(c=>c.open=false));
+  document.getElementById('btnViewCompact').addEventListener('click',()=>{document.querySelectorAll('#stepsContainer .step-card-enhanced').forEach(c=>c.open=false);toast('مختصر')});
+  document.getElementById('btnViewFull').addEventListener('click',()=>{document.querySelectorAll('#stepsContainer .step-card-enhanced').forEach(c=>c.open=true);toast('تفصيلي')});
+  document.getElementById('btnCopyResultText').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(stepsAsText(data));toast('تم النسخ')}catch{toast('فشل')}});
+  document.getElementById('btnPrintResult').addEventListener('click',()=>window.print());
+}
+window.addEventListener('beforeprint',()=>document.querySelectorAll('.step-card-enhanced').forEach(c=>c.open=true));
+
+// ==================== Run Fiqh ====================
+document.getElementById('btnRunFiqh').addEventListener('click',async()=>{
+  const btn=document.getElementById('btnRunFiqh'),logId='fiqhLog';
+  document.getElementById('fiqhLog').innerHTML='';document.getElementById('fiqhStepsView').innerHTML='';
+  document.getElementById('fiqhMeta').innerHTML='';const out=document.getElementById('fiqhStreamOut');out.style.display='block';out.innerHTML='';
+  btn.disabled=true;
+  const model=document.getElementById('fiqhModel').value,fallback=document.getElementById('fiqhFallback').value;
+  const thinking=document.getElementById('fiqhThinking').value,maxTokens=parseInt(document.getElementById('fiqhMaxTokens').value)||65536;
+  let prompt,selected,question,ragHits=[];
+  waitStart('تحضير الطلب...');
+  try{
+    const q=document.getElementById('fiqhQuestion').value.trim();
+    if(document.getElementById('useRag').checked&&RAG.chunks.length&&q){
+      waitLabel('بحث RAG المحلي...');
+      const qv=(await embedBatch([q],'RETRIEVAL_QUERY',waitState.abort.signal))[0];
+      ragHits=RAG.chunks.map(c=>({...c,score:cosine(qv,c.vec)})).sort((a,b)=>b.score-a.score).slice(0,5);
+      log(logId,`🧠 RAG: ${ragHits.length} مقتطف`,'log-info');
+    }
+    ({prompt,selected,question}=buildFiqhPrompt(ragHits));
+    log(logId,`⚖️ تحليل: ${question}`,'log-info');
+    log(logId,`📋 المراحل: ${selected.join(', ')}`,'log-info');
+    log(logId,`📚 المصادر: ${SOURCES.filter(s=>s.valid!==false).length} صالح من ${SOURCES.length}`,'log-info');
+    waitLabel('إرسال إلى Gemini...');
+    let accumulated='',first=false;
+    const result=await runWithFallback({
+      primaryModel:model,fallbackModel:fallback,input:prompt,thinking,maxOutputTokens:maxTokens,
+      previousInteractionId:null,stream:true,logId,signal:waitState.abort.signal,
+      onDelta:t=>{if(!first){first=true;out.textContent='';waitLabel('يتدفق الرد...')}accumulated+=t;out.textContent=accumulated;out.scrollTop=out.scrollHeight},
+      onThought:()=>{},
+      onRetry:(a,m,w)=>waitLabel(`إعادة المحاولة ${a}/2 — ${m}...`)
+    });
+    recordSpeed(result.modelUsed,result.ttftMs,result.totalMs);
+    log(logId,`✅ TTFT=${Math.round(result.ttftMs)}ms  Total=${Math.round(result.totalMs)}ms  model=${result.modelUsed}`,result.isFallback?'log-warn':'log-ok');
+    let parsed=parseStepsJson(accumulated);
+    if(!parsed&&result.finalInteraction){const ex=extractFromInteraction(result.finalInteraction);if(ex.text)parsed=parseStepsJson(ex.text)}
+    if(parsed&&parsed.steps){renderStepsView(parsed);log(logId,`📊 ${parsed.steps.length} خطوة — الثقة: ${parsed.final_confidence||'?'}`,'log-ok')}
+    else{renderStepsView(null);log(logId,'⚠️ لم يُرجع النموذج JSON منظماً.','log-warn')}
+    document.getElementById('fiqhMeta').innerHTML=`
+      <span class="speed-badge ${result.ttftMs<800?'fast':(result.ttftMs>3000?'slow':'')}">TTFT: ${Math.round(result.ttftMs)}ms</span>
+      <span class="speed-badge">Total: ${Math.round(result.totalMs)}ms</span>
+      <span class="speed-badge">Model: ${result.modelUsed}</span>
+      ${result.isFallback?'<span class="speed-badge slow">⚠️ Fallback</span>':''}`;
+    lastFixtureRequest={kind:'fiqh',model,fallback,thinking,maxTokens,prompt,selected,question,
+      sources:SOURCES.filter(s=>s.valid!==false).map(s=>({name:s.name,type:s.type,origin:s.origin,url:s.url||null,titleOnly:!!s.titleOnly,text:(s.text||'').slice(0,4000)})),
+      ragUsed:ragHits.length>0};
+  }catch(err){
+    if(err.name==='AbortError')log(logId,'⛔ تم الإلغاء بواسطة المستخدم','log-warn');
+    else{log(logId,'[FAIL] '+err.message,'log-err');if(err.status===503)log(logId,'💡 503: ضغط مؤقت. جرّب نموذجاً بديلاً.','log-gold')}
+  }finally{waitEnd();btn.disabled=false}
+});
+
+// ==================== CHAT ====================
+function addChatMessage(role,text){
+  const box=document.getElementById('chatBox');const d=document.createElement('div');
+  d.style.cssText='padding:6px 10px;margin:4px 0;border-radius:8px;font-size:.88em;';
+  if(role==='user'){d.style.background='rgba(76,154,255,.15)';d.style.border='1px solid rgba(76,154,255,.35)';d.style.textAlign='right';d.textContent='أنت: '+text}
+  else{d.style.background='rgba(127,176,105,.12)';d.style.border='1px solid rgba(127,176,105,.3)';d.textContent='Gemini: '+text}
+  box.appendChild(d);box.scrollTop=box.scrollHeight;return d;
+}
+document.getElementById('btnNewChat').addEventListener('click',()=>{currentInteractionId=null;document.getElementById('chatBox').innerHTML='';document.getElementById('chatLog').innerHTML='';toast('جديدة')});
+document.getElementById('btnSendChat').addEventListener('click',async()=>{
+  const btn=document.getElementById('btnSendChat'),inp=document.getElementById('chatInput'),msg=inp.value.trim();
+  if(!msg)return;addChatMessage('user',msg);inp.value='';btn.disabled=true;
+  const model=document.getElementById('chatModel').value,fallback=document.getElementById('chatFallback').value;
+  const thinking=document.getElementById('chatThinking').value,maxTokens=parseInt(document.getElementById('chatMaxTokens').value)||65536;
+  const a=addChatMessage('model','');a.textContent='Gemini: ';let acc='';
+  waitStart('إرسال...');
+  try{
+    const r=await runWithFallback({primaryModel:model,fallbackModel:fallback,input:msg,thinking,maxOutputTokens:maxTokens,previousInteractionId:currentInteractionId,stream:true,logId:'chatLog',signal:waitState.abort.signal,
+      onDelta:t=>{acc+=t;a.textContent='Gemini: '+acc;document.getElementById('chatBox').scrollTop=document.getElementById('chatBox').scrollHeight},onThought:()=>{}});
+    if(r.finalInteraction?.id)currentInteractionId=r.finalInteraction.id;
+    recordSpeed(r.modelUsed,r.ttftMs,r.totalMs);log('chatLog',`✅ ${r.modelUsed} TTFT=${Math.round(r.ttftMs)}ms`,'log-ok');
+    if(!acc&&r.finalInteraction){const ex=extractFromInteraction(r.finalInteraction);a.textContent='Gemini: '+ex.text}
+  }catch(err){a.textContent=err.name==='AbortError'?'⚠️ أُلغي':'⚠️ '+err.message;log('chatLog','[FAIL] '+err.message,'log-err')}
+  finally{waitEnd();btn.disabled=false}
+});
+document.getElementById('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();document.getElementById('btnSendChat').click()}});
+
+// ==================== Templates ====================
+const FIQH_TEMPLATES=[
+ {title:'نكاح من يخشى الزنا',prompt:'ما حكم نكاح من يخشى الزنا؟'},
+ {title:'شروط نكاح البكر',prompt:'ما شروط نكاح البكر؟'},
+ {title:'نكاح المحرمات',prompt:'ما المحرمات من النساء بسبب النسب؟'},
+ {title:'الطلاق الثلاث',prompt:'ما حكم الطلاق الثلاث بلفظ واحد؟'},
+ {title:'البيع بالتقسيط',prompt:'ما حكم البيع بالتقسيط؟'},
+ {title:'زكاة الدين',prompt:'ما حكم زكاة الدين المؤجل؟'},
+ {title:'الإجارة',prompt:'ما شروط صحة الإجارة على منفعة؟'},
+ {title:'الوصية لوارث',prompt:'ما حكم الوصية لوارث؟'}];
+const GENERAL_TEMPLATES=[
+ {title:'شرح TCP',prompt:'Explain how TCP congestion control works in two sentences.'},
+ {title:'دالة Python',prompt:'Write a Python function that retries an HTTP call with exponential backoff.'},
+ {title:'مقارنة نماذج',prompt:'Compare Gemini 4 Hydrogen with Gemini 2.5 Flash Lite in a table.'},
+ {title:'تدقيق كود',prompt:'Audit this Python code for race conditions:\n\nimport threading\ncounter=0\ndef inc():\n    global counter\n    for _ in range(100000): counter+=1\nts=[threading.Thread(target=inc) for _ in range(10)]\n[t.start() for t in ts];[t.join() for t in ts];print(counter)'},
+ {title:'ترجمة قانونية',prompt:'Translate to English: "يلتزم الطرف الثاني بتسليم الأعمال في الموعد المحدد."'}];
+function renderTemplates(){
+  document.getElementById('fiqhTemplates').innerHTML=FIQH_TEMPLATES.map(t=>`<button class="template-btn" data-tpl-fiqh="${escapeHtml(t.prompt)}"><span class="cat">⚖️ فقه</span>${t.title}<small>${escapeHtml(t.prompt.slice(0,50))}...</small></button>`).join('');
+  document.getElementById('generalTemplates').innerHTML=GENERAL_TEMPLATES.map(t=>`<button class="template-btn" data-tpl-general="${escapeHtml(t.prompt)}"><span class="cat">🌐 عام</span>${t.title}<small>${escapeHtml(t.prompt.slice(0,50))}...</small></button>`).join('');
+  document.querySelectorAll('[data-tpl-fiqh]').forEach(b=>b.addEventListener('click',()=>{document.querySelector('.tab[data-tab="fiqh"]').click();document.getElementById('fiqhQuestion').value=b.dataset.tplFiqh;toast('تم الملء')}));
+  document.querySelectorAll('[data-tpl-general]').forEach(b=>b.addEventListener('click',()=>{document.querySelector('.tab[data-tab="api"]').click();document.getElementById('apiInput').value=b.dataset.tplGeneral;toast('تم الملء')}));
+}
+renderTemplates();
+
+// ==================== PYTHON GENERATOR ====================
+function generatePython(){
+  const backend=document.getElementById('pyBackend').value;
+  const sqlitePath=document.getElementById('pySqlite').value||'fiqh_rag.sqlite3';
+  const pgUrl=document.getElementById('pyPg').value||'postgresql://postgres:postgres@localhost:5432/fiqh';
+  const topK=parseInt(document.getElementById('pyTopK').value)||4;
+
+  let cfg;
+  if(lastFixtureRequest&&lastFixtureRequest.kind==='fiqh')cfg=lastFixtureRequest;
+  else{
+    try{
+      const r=buildFiqhRequestBody();
+      cfg={kind:'fiqh',model:r.model,fallback:document.getElementById('fiqhFallback').value,
+        thinking:document.getElementById('fiqhThinking').value,maxTokens:parseInt(document.getElementById('fiqhMaxTokens').value)||65536,
+        prompt:r.body.input,selected:r.selected,question:r.question,
+        sources:SOURCES.filter(s=>s.valid!==false).map(s=>({name:s.name,type:s.type,origin:s.origin,url:s.url||null,titleOnly:!!s.titleOnly,text:(s.text||'').slice(0,4000)}))};
+    }catch{
+      cfg={kind:'fiqh',model:'gemini-2.5-flash-lite',fallback:'gemini-helium',thinking:'high',maxTokens:65536,
+        prompt:'ما حكم نكاح من يخشى الزنا؟',selected:[1,2,3,4,5,6,7,8,9,10],question:'ما حكم نكاح من يخشى الزنا؟',sources:[]};
+    }
+  }
+  const key=getKey()||'YOUR_GEMINI_API_KEY';
+  const sourcesJson=JSON.stringify(cfg.sources||[],null,2);
+
+  return String.raw`#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Gemini Fiqh 10-Step Reasoner + RAG
+==================================
+Backends:
+  • sqlite   : SQLite (+ sqlite-vec إن توفر، وإلا cosine في Python)
+  • pgvector : PostgreSQL + pgvector (vector(768), <=> cosine)
+
+Install:
+  pip install requests
+  pip install pypdf            # PDF
+  pip install sqlite-vec       # اختياري لتسريع SQLite
+  pip install "psycopg[binary]" pgvector   # pgvector
+
+Examples:
+  python fiqh_rag.py --backend sqlite --rebuild --ask "ما حكم نكاح من يخشى الزنا؟"
+  python fiqh_rag.py --backend pgvector --pg "$PG_URL" --rebuild
+  python fiqh_rag.py --backend sqlite --import-index rag-index.json --ask "..."
+"""
+import argparse
+import json
+import math
+import os
+import re
+import sys
+import time
+from io import BytesIO
+from urllib.parse import urlparse
+
+import requests
+
+# ============ الإعدادات ============
+API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+API_KEY = os.environ.get("GEMINI_API_KEY", "${key}")
+
+PRIMARY_MODEL = "${cfg.model}"
+FALLBACK_MODEL = ${JSON.stringify(cfg.fallback||'')}
+THINKING_LEVEL = "${cfg.thinking}"
+MAX_OUTPUT_TOKENS = ${cfg.maxTokens}
+
+EMBED_MODEL = "gemini-embedding-001"
+EMBED_DIM = 768
+TOP_K = ${topK}
+
+BACKEND = "${backend}"
+SQLITE_PATH = ${JSON.stringify(sqlitePath)}
+PG_URL = ${JSON.stringify(pgUrl)}
+REBUILD = False
+
+QUESTION = ${JSON.stringify(cfg.question||cfg.prompt)}
+SELECTED_STAGES = ${JSON.stringify(cfg.selected||[1,2,3,4,5,6,7,8,9,10])}
+
+# {name, type, origin: url|file|title|inline, url, text, titleOnly}
+SOURCES = ${sourcesJson}
+
+MAX_SOURCE_BYTES = 100 * 1024 * 1024
+MAX_SOURCE_TEXT = 60_000
+MAX_TOTAL_TEXT = 120_000
+CHUNK_SIZE = 800
+CHUNK_OVERLAP = 120
+
+
+# ============ Helpers ============
+def cosine(a, b):
+    d = na = nb = 0.0
+    for x, y in zip(a, b):
+        d += x * y
+        na += x * x
+        nb += y * y
+    return d / (math.sqrt(na) * math.sqrt(nb) + 1e-9)
+
+
+def detect_type(name, content_type=""):
+    n = (name or "").lower()
+    ct = (content_type or "").lower()
+    if n.endswith(".pdf") or ct == "application/pdf":
+        return "pdf"
+    if n.endswith(".docx") or "wordprocessingml" in ct:
+        return "docx"
+    if n.endswith(".html") or n.endswith(".htm") or "text/html" in ct:
+        return "html"
+    if n.endswith(".json") or ct == "application/json":
+        return "json"
+    if n.endswith(".xml") or "xml" in ct:
+        return "xml"
+    if n.endswith(".csv") or ct == "text/csv":
+        return "csv"
+    if n.endswith(".md") or n.endswith(".markdown"):
+        return "md"
+    return "txt"
+
+
+def extract_pdf(data):
+    from pypdf import PdfReader
+    return "\n".join((p.extract_text() or "") for p in PdfReader(BytesIO(data)).pages).strip()
+
+
+def extract_docx(data):
+    from zipfile import ZipFile
+    with ZipFile(BytesIO(data)) as z:
+        xml = z.read("word/document.xml").decode("utf-8", errors="ignore")
+    xml = re.sub(r"</w:p>", "\n", xml)
+    xml = re.sub(r"<w:br[^>]*/>", "\n", xml)
+    txt = re.sub(r"<[^>]+>", " ", xml)
+    txt = re.sub(r"[ \t]+", " ", txt)
+    return re.sub(r"\n{3,}", "\n\n", txt).strip()
+
+
+def extract_html(data):
+    html = data.decode("utf-8", errors="ignore")
+    html = re.sub(r"<script[^>]*>.*?</script[^>", " ", html, flags=re.I | re.S)
+    html = re.sub(r"<style[^>]*>.*?</style>", " ", html, flags=re.I | re.S)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
+
+
+def extract_json(data):
+    try:
+        return json.dumps(json.loads(data.decode("utf-8", errors="ignore")),
+                          ensure_ascii=False, indent=2)
+    except Exception:
+        return data.decode("utf-8", errors="ignore")
+
+
+EXTRACTORS = {"pdf": extract_pdf, "docx": extract_docx, "html": extract_html,
+              "json": extract_json, "txt": lambda d: d.decode("utf-8", errors="ignore"),
+              "md": lambda d: d.decode("utf-8", errors="ignore"),
+              "csv": lambda d: d.decode("utf-8", errors="ignore"),
+              "xml": lambda d: d.decode("utf-8", errors="ignore")}
+
+
+def validate_size(n, name):
+    if n == 0:
+        raise ValueError(f"{name}: فارغ")
+    if n > MAX_SOURCE_BYTES:
+        raise ValueError(f"{name}: كبير جداً")
+
+
+def load_url(url):
+    r = requests.get(url, timeout=60, stream=True)
+    r.raise_for_status()
+    content = r.content
+    validate_size(len(content), url)
+    name = urlparse(url).path.split("/")[-1] or "download"
+    t = detect_type(name, r.headers.get("content-type", ""))
+    text = EXTRACTORS.get(t, EXTRACTORS["txt"])(content)
+    if not text.strip():
+        raise ValueError(f"لا يوجد نص من {url}")
+    return name, t, text
+
+
+def load_file(path):
+    if not os.path.exists(path):
+        raise FileNotFoundError(path)
+    validate_size(os.path.getsize(path), path)
+    name = os.path.basename(path)
+    t = detect_type(name)
+    with open(path, "rb") as f:
+        content = f.read()
+    text = EXTRACTORS.get(t, EXTRACTORS["txt"])(content)
+    if not text.strip():
+        raise ValueError(f"لا يوجد نص من {path}")
+    return name, t, text
+
+
+def resolve_source(src):
+    origin = src.get("origin", "inline")
+    if origin == "url":
+        return load_url(src["url"])
+    if origin == "file":
+        return load_file(src["url"])
+    if origin == "title":
+        return src.get("name", "title"), "title", ""
+    text = src.get("text", "")
+    if not text.strip():
+        raise ValueError(f"مصدر inline بدون نص: {src.get('name')}")
+    return src.get("name", "inline"), src.get("type", "txt"), text
+
+
+def chunk_text(text, size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
+    text = text.strip()
+    out, i = [], 0
+    while i < len(text):
+        end = min(len(text), i + size)
+        if end < len(text):
+            cut = text.rfind("\n", i, end)
+            if cut > i + int(size * 0.6):
+                end = cut
+        piece = text[i:end].strip()
+        if len(piece) > 30:
+            out.append(piece)
+        i = max(end - overlap, i + 1)
+    return out
+
+
+# ============ Embeddings ============
+def embed_texts(texts, task_type="RETRIEVAL_DOCUMENT"):
+    url = f"{API_BASE}/models/{EMBED_MODEL}:batchEmbedContents?key={API_KEY}"
+    out, B = [], 16
+    for i in range(0, len(texts), B):
+        batch = texts[i:i + B]
+        body = {"requests": [{
+            "model": f"models/{EMBED_MODEL}",
+            "content": {"parts": [{"text": t}]},
+            "outputDimensionality": EMBED_DIM,
+            "taskType": task_type,
+        } for t in batch]}
+        r = requests.post(url, json=body, timeout=120)
+        r.raise_for_status()
+        out.extend(e["values"] for e in r.json()["embeddings"])
+        print(f"  [embed] {min(i+B, len(texts))}/{len(texts)}", file=sys.stderr)
+    return out
+
+
+# ============ Backends ============
+class SQLiteBackend:
+    def __init__(self, path):
+        import sqlite3
+        self.path = path
+        self.conn = sqlite3.connect(path)
+        self.conn.enable_load_extension(True)
+        self.vec = False
+        try:
+            import sqlite_vec
+            sqlite_vec.load(self.conn)
+            self.vec = True
+        except Exception as e:
+            print(f"⚠️ sqlite-vec غير متاح ({e}) — cosine في Python", file=sys.stderr)
+        self.conn.execute("""CREATE TABLE IF NOT EXISTS chunks(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            content TEXT NOT NULL, source TEXT, page INTEGER,
+            embedding TEXT NOT NULL)""")
+        if self.vec:
+            self.conn.execute(
+                f"CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks USING vec0(embedding float[{EMBED_DIM}])")
+        self.conn.commit()
+
+    def count(self):
+        return self.conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+
+    def clear(self):
+        self.conn.execute("DELETE FROM chunks")
+        if self.vec:
+            self.conn.execute("DELETE FROM vec_chunks")
+        self.conn.commit()
+
+    def insert(self, rows):
+        from sqlite_vec import serialize_float32
+        cur = self.conn.cursor()
+        for content, source, page, vec in rows:
+            cur.execute("INSERT INTO chunks(content, source, page, embedding) VALUES (?,?,?,?)",
+                        (content, source, page, json.dumps(vec)))
+            rid = cur.lastrowid
+            if self.vec:
+                cur.execute("INSERT INTO vec_chunks(rowid, embedding) VALUES (?,?)",
+                            (rid, serialize_float32(vec)))
+        self.conn.commit()
+
+    def search(self, qvec, k):
+        if self.vec:
+            from sqlite_vec import serialize_float32
+            rows = self.conn.execute(
+                "SELECT rowid, distance FROM vec_chunks WHERE embedding MATCH ? AND k = ? ORDER BY distance",
+                (serialize_float32(qvec), k)).fetchall()
+            out = []
+            for rid, dist in rows:
+                r = self.conn.execute(
+                    "SELECT content, source, page FROM chunks WHERE id=?", (rid,)).fetchone()
+                if r:
+                    out.append({"content": r[0], "source": r[1], "page": r[2],
+                                "score": 1.0 - dist})
+            return out
+        rows = self.conn.execute(
+            "SELECT content, source, page, embedding FROM chunks").fetchall()
+        scored = [{"content": c, "source": s, "page": p,
+                   "score": cosine(qvec, json.loads(e))} for c, s, p, e in rows]
+        scored.sort(key=lambda x: x["score"], reverse=True)
+        return scored[:k]
+
+
+class PgVectorBackend:
+    def __init__(self, url):
+        import psycopg
+        from pgvector.psycopg import register_vector
+        self.conn = psycopg.connect(url)
+        self.conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        self.conn.commit()
+        register_vector(self.conn)
+        self.conn.execute(f"""CREATE TABLE IF NOT EXISTS chunks(
+            id bigserial PRIMARY KEY, content text NOT NULL,
+            source text, page int, embedding vector({EMBED_DIM}))""")
+        self.conn.commit()
+
+    def count(self):
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM chunks")
+            return cur.fetchone()[0]
+
+    def clear(self):
+        self.conn.execute("DELETE FROM chunks")
+        self.conn.commit()
+
+    def insert(self, rows):
+        with self.conn.cursor() as cur:
+            for content, source, page, vec in rows:
+                cur.execute(
+                    "INSERT INTO chunks(content, source, page, embedding) VALUES (%s,%s,%s,%s)",
+                    (content, source, page, vec))
+        self.conn.commit()
+
+    def search(self, qvec, k):
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT content, source, page, 1 - (embedding <=> %s) AS score "
+                "FROM chunks ORDER BY embedding <=> %s LIMIT %s",
+                (qvec, qvec, k))
+            rows = cur.fetchall()
+        return [{"content": r[0], "source": r[1], "page": r[2], "score": r[3]}
+                for r in rows]
+
+
+def make_backend(name, sqlite_path, pg_url):
+    if name == "pgvector":
+        return PgVectorBackend(pg_url)
+    return SQLiteBackend(sqlite_path)
+
+
+# ============ Index JSON (from browser localStorage) ============
+def load_index_json(path):
+    with open(path, encoding="utf-8") as f:
+        o = json.load(f)
+    return o.get("chunks", [])
+
+
+# ============ Prompt ============
+STAGE_NAMES = {1: "تصوير المسألة", 2: "تحرير محل النزاع", 3: "الحكم",
+               4: "الأقوال", 5: "الأدلة", 6: "وجه الاستدلال",
+               7: "الأصول والقواعد", 8: "الترجيح", 9: "الاعتراضات", 10: "الخلاصة"}
+STAGE_TYPES = {1: "analysis", 2: "analysis", 3: "quoted", 4: "quoted", 5: "quoted",
+               6: "inference", 7: "quoted", 8: "tarjih", 9: "analysis", 10: "analysis"}
+
+
+def build_prompt(question, hits):
+    stage_lines = "\n".join(
+        f"{i}. {STAGE_NAMES[i]} → step_type=\"{STAGE_TYPES[i]}\""
+        for i in SELECTED_STAGES)
+    schema = ",\n".join(
+        f'    {{"index": {i}, "name": "{STAGE_NAMES[i]}", '
+        f'"step_type": "{STAGE_TYPES[i]}", "content": "...", "sources": []}}'
+        for i in SELECTED_STAGES)
+
+    parts, total = [], 0
+
+    def add(p):
+        nonlocal total
+        rem = MAX_TOTAL_TEXT - total
+        if rem <= 200:
+            return
+        c = p[:rem]
+        total += len(c)
+        parts.append(c)
+
+    for s in SOURCES:
+        if s.get("origin") == "title" or s.get("titleOnly"):
+            add(f"[مصدر بدون تحميل: {s.get('name')}]")
+        elif s.get("text"):
+            add(f"[المصدر: {s.get('name')}]\n{s['text'][:MAX_SOURCE_TEXT]}")
+
+    for i, h in enumerate(hits, 1):
+        add(f"[RAG {i} — {h.get('source', '')} — {h.get('score', 0)*100:.1f}%]\n{h['content']}")
+
+    block = ("\n\n" + "─" * 40 + "\n\n").join(parts) if parts else ""
+
+    return f"""أنت محلل فقهي مالكي. أنتج تحليلاً من {len(SELECTED_STAGES)} خطوة بالترتيب المطلوب فقط، وكل خطوة تحمل step_type من: quoted / analysis / inference / tarjih.
+
+قواعد:
+1. لا تخترع نصاً ولا قولاً ولا مصدراً.
+2. إن لم يتضح الجواب فاكتب: "لا يتضح من السياق".
+3. الترجيح يقارن الأقوال ويشير إلى authority: معتمد / مشهور / راجح / ضعيف / رواية.
+4. اذكر [1] [2] عند كل نقل.
+5. المصادر بالعنوان فقط: أشر إليها في sources دون نقل نص.
+6. لا تُصدر فتوى.
+
+الخطوات:
+{stage_lines}
+
+المصادر:
+{block}
+
+السؤال: {question}
+
+أرجع JSON فقط:
+{{
+  "steps": [
+{schema}
+  ],
+  "final_confidence": "high|medium|low"
+}}"""
+
+
+# ============ Interactions streaming ============
+def stream_once(model, prompt, api_key, thinking, max_tokens):
+    body = {"model": model, "input": prompt, "stream": True,
+            "generation_config": {"thinking_level": thinking,
+                                  "max_output_tokens": max_tokens}}
+    headers = {"Content-Type": "application/json",
+               "x-goog-api-key": api_key, "Accept": "text/event-stream"}
+    started = time.time()
+    first = None
+    full = ""
+    with requests.post(API_BASE + "/interactions", headers=headers,
+                       json=body, stream=True, timeout=300) as r:
+        if r.status_code >= 400:
+            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:500]}")
+        for raw in r.iter_lines(decode_unicode=True):
+            if not raw:
+                continue
+            line = raw.strip()
+            if not line.startswith("data:"):
+                continue
+            payload = line[5:].strip()
+            if not payload or payload == "[DONE]":
+                continue
+            try:
+                data = json.loads(payload)
+            except Exception:
+                continue
+            delta = data.get("delta") or {}
+            text = delta.get("text") if isinstance(delta.get("text"), str) else None
+            if not text:
+                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                for p in parts:
+                    if isinstance(p.get("text"), str):
+                        text = p["text"]
+                        break
+            if text:
+                if first is None:
+                    first = time.time()
+                full += text
+                print(text, end="", flush=True)
+    total = time.time() - started
+    ttft = (first - started) if first else total
+    print()
+    return full, ttft, total
+
+
+def run_with_fallback(prompt, api_key):
+    models = [PRIMARY_MODEL]
+    if FALLBACK_MODEL and FALLBACK_MODEL != PRIMARY_MODEL:
+        models.append(FALLBACK_MODEL)
+    last_err = None
+    for i, model in enumerate(models):
+        if i > 0:
+            print(f"\n⚠️  التبديل إلى: {model}", file=sys.stderr)
+        for attempt in range(3):
+            if attempt > 0:
+                time.sleep(2 ** (attempt - 1))
+            try:
+                print(f"→ POST /interactions [model={model}, attempt={attempt+1}]",
+                      file=sys.stderr)
+                text, ttft, total = stream_once(model, prompt, api_key,
+                                                THINKING_LEVEL, MAX_OUTPUT_TOKENS)
+                print(f"\n✅ {model} TTFT={ttft*1000:.0f}ms Total={total*1000:.0f}ms",
+                      file=sys.stderr)
+                return text, model, ttft, total
+            except Exception as e:
+                last_err = e
+                if any(x in str(e) for x in ["503", "429", "500", "502", "504"]) and attempt < 2:
+                    continue
+                if i < len(models) - 1:
+                    break
+                raise
+    raise last_err or RuntimeError("فشلت جميع المحاولات")
+
+
+# ============ Main ============
+def main():
+    global QUESTION, REBUILD
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--backend", choices=["sqlite", "pgvector"], default=BACKEND)
+    ap.add_argument("--sqlite", default=SQLITE_PATH)
+    ap.add_argument("--pg", default=PG_URL)
+    ap.add_argument("--top-k", type=int, default=TOP_K)
+    ap.add_argument("--rebuild", action="store_true")
+    ap.add_argument("--import-index", help="JSON من localStorage (تصدير الفهرس)")
+    ap.add_argument("--ask", default=QUESTION)
+    args = ap.parse_args()
+
+    if not API_KEY or API_KEY == "YOUR_GEMINI_API_KEY":
+        print("⚠️  عدّل API_KEY أو صدّر GEMINI_API_KEY", file=sys.stderr)
+        sys.exit(1)
+
+    backend = make_backend(args.backend, args.sqlite, args.pg)
+    print(f"🗄  backend={args.backend}  chunks={backend.count()}", file=sys.stderr)
+
+    # ---- Build / import index ----
+    if args.import_index:
+        rows = load_index_json(args.import_index)
+        if args.rebuild or backend.count() == 0:
+            backend.clear()
+            backend.insert([(r["text"], r.get("source"), r.get("page"), r["vec"])
+                            for r in rows])
+            print(f"📥 استُورد {len(rows)} قطعة", file=sys.stderr)
+    elif args.rebuild or backend.count() == 0:
+        all_chunks = []
+        for s in SOURCES:
+            if s.get("origin") == "title" or s.get("titleOnly"):
+                print(f"  🏷️  عنوان فقط: {s.get('name')}", file=sys.stderr)
+                continue
+            try:
+                name, t, text = resolve_source(s)
+            except Exception as e:
+                print(f"  ⚠️  تخطي {s.get('name')}: {e}", file=sys.stderr)
+                continue
+            for piece in chunk_text(text):
+                all_chunks.append((piece, name, s.get("page")))
+            print(f"  ✅ {name} ({t}) — {len(text)} حرف", file=sys.stderr)
+
+        if all_chunks:
+            print(f"🔢 تقطيع: {len(all_chunks)} قطعة — تضمين...", file=sys.stderr)
+            vecs = embed_texts([c[0] for c in all_chunks], "RETRIEVAL_DOCUMENT")
+            backend.clear()
+            backend.insert([(c[0], c[1], c[2], v)
+                            for c, v in zip(all_chunks, vecs)])
+            print(f"💾 خُزّن {len(all_chunks)} قطعة", file=sys.stderr)
+
+    # ---- Retrieve ----
+    hits = []
+    if backend.count() > 0:
+        qvec = embed_texts([args.ask], "RETRIEVAL_QUERY")[0]
+        hits = backend.search(qvec, args.top_k)
+        print(f"🔎 استرجع {len(hits)} مقتطف", file=sys.stderr)
+
+    # ---- Prompt + Generate ----
+    prompt = build_prompt(args.ask, hits)
+    print(f"📝 طول البرومبت: {len(prompt)} حرف", file=sys.stderr)
+
+    try:
+        text, model, ttft, total = run_with_fallback(prompt, API_KEY)
+        with open("result.txt", "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"💾 result.txt ({len(text)} حرف)", file=sys.stderr)
+
+        cleaned = text.strip()
+        if cleaned.startswith("\`\`\`"):
+            parts = cleaned.split("\`\`\`")
+            cleaned = parts[1] if len(parts) > 1 else cleaned
+            if cleaned.startswith("json"):
+                cleaned = cleaned[4:]
+        try:
+            data = json.loads(cleaned)
+            if "steps" in data:
+                print(f"📊 خطوات: {len(data['steps'])}", file=sys.stderr)
+        except Exception:
+            pass
+    except Exception as e:
+        print(f"❌ {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
+`;
+}
+
+function renderPythonCode(){document.getElementById('pythonCode').textContent=generatePython()}
+document.getElementById('btnRegenPython').addEventListener('click',()=>{renderPythonCode();toast('تم التوليد')});
+document.getElementById('btnCopyPython').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('pythonCode').textContent);toast('تم النسخ')}catch{toast('فشل')}});
+document.getElementById('btnGeneratePython').addEventListener('click',()=>{
+  try{
+    const r=buildFiqhRequestBody();
+    lastFixtureRequest={kind:'fiqh',model:r.model,fallback:document.getElementById('fiqhFallback').value,
+      thinking:document.getElementById('fiqhThinking').value,maxTokens:parseInt(document.getElementById('fiqhMaxTokens').value)||65536,
+      prompt:r.body.input,selected:r.selected,question:r.question,
+      sources:SOURCES.filter(s=>s.valid!==false).map(s=>({name:s.name,type:s.type,origin:s.origin,url:s.url||null,titleOnly:!!s.titleOnly,text:(s.text||'').slice(0,4000)}))};
+  }catch(e){}
+  document.querySelector('.tab[data-tab="python"]').click();renderPythonCode();
+});
+
+// ==================== Init ====================
+renderSpeedLeaderboard();renderRag();
+log('apiLog','جاهز. اختر نوع النقطة والنموذج، ثم اضغط "تشغيل".','log-info');
+</script>
+</body>
+</html>
